@@ -658,7 +658,28 @@ const getStoredUser = () => {
 };
 
 export default function App() {
-  const [view, setView] = useState("store"); // "store" | "admin" | "buyer" | "product" | "collection"
+  const [view, setView] = useState(() => {
+    try {
+      const p = (window.location.pathname || "").replace(/\/$/, "");
+      if (p === "/admin" || p.startsWith("/admin/")) return "admin";
+      if (p.startsWith("/product/")) return "product";
+      if (p.startsWith("/collection/") || p === "/sale") return "collection";
+    } catch { }
+    return "store";
+  });
+  const [adminTab, setAdminTab] = useState(() => {
+    try {
+      const p = (window.location.pathname || "").replace(/\/$/, "");
+      if (p.startsWith("/admin")) {
+        const suffix = p.replace(/^\/admin\/?/, "").toLowerCase();
+        if (suffix === "products" || suffix === "stock" || suffix === "catalog") return "products";
+        if (suffix === "orders" || suffix === "inquiries") return "orders";
+        if (suffix === "customers" || suffix === "buyers") return "customers";
+        if (suffix === "settings" || suffix === "security") return "settings";
+      }
+    } catch { }
+    return "overview";
+  });
   const [activeCollectionId, setActiveCollectionId] = useState(null);
   const [products, setProducts] = useState(getStoredProducts);
   const [shopInfo, setShopInfo] = useState(getStoredShopInfo);
@@ -837,7 +858,7 @@ export default function App() {
       setAuthOpen(false);
       setOpen(false);
       setMenuOpen(true);
-    } else if (cleanPath === "/admin") {
+    } else if (cleanPath === "/admin" || cleanPath.startsWith("/admin/")) {
       const adminUser = {
         id: "admin-1",
         name: "Amardeep Admin",
@@ -848,6 +869,19 @@ export default function App() {
       };
       setCurrentUser(adminUser);
       localStorage.setItem("adh_current_user", JSON.stringify(adminUser));
+
+      const tabSuffix = cleanPath.replace(/^\/admin\/?/, "").toLowerCase();
+      let targetTab = "overview";
+      if (tabSuffix === "products" || tabSuffix === "stock" || tabSuffix === "catalog") {
+        targetTab = "products";
+      } else if (tabSuffix === "orders" || tabSuffix === "inquiries") {
+        targetTab = "orders";
+      } else if (tabSuffix === "customers" || tabSuffix === "buyers" || tabSuffix === "users") {
+        targetTab = "customers";
+      } else if (tabSuffix === "settings" || tabSuffix === "security") {
+        targetTab = "settings";
+      }
+      setAdminTab(targetTab);
       setView("admin");
       setAuthOpen(false);
       setOpen(false);
@@ -1437,7 +1471,7 @@ export default function App() {
     navigate("/");
   };
 
-  const handleOpenAdmin = () => {
+  const handleOpenAdmin = (tab = "overview") => {
     if (!currentUser || currentUser.role !== "admin") {
       const adminUser = {
         id: "admin-1",
@@ -1450,8 +1484,9 @@ export default function App() {
       setCurrentUser(adminUser);
       localStorage.setItem("adh_current_user", JSON.stringify(adminUser));
     }
+    setAdminTab(tab);
     setView("admin");
-    navigate("/admin");
+    navigate(tab === "overview" ? "/admin" : `/admin/${tab}`);
   };
 
   const handleOpenBuyer = () => {
@@ -1604,6 +1639,15 @@ export default function App() {
           navigate("/");
         }}
         initialProducts={INITIAL_PRODUCTS}
+        initialTab={adminTab}
+        onTabChange={(tab) => {
+          setAdminTab(tab);
+          if (tab === "overview") {
+            navigate("/admin");
+          } else {
+            navigate(`/admin/${tab}`);
+          }
+        }}
       />
     );
   }

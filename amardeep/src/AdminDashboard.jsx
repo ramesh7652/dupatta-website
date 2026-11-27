@@ -92,8 +92,23 @@ export default function AdminDashboard({
   setShopInfo,
   onClose,
   initialProducts,
+  initialTab = "overview",
+  onTabChange,
 }) {
-  const [activeTab, setActiveTab] = useState("overview"); // 'overview' | 'products' | 'orders' | 'customers' | 'settings'
+  const [activeTab, setActiveTabState] = useState(initialTab || "overview");
+
+  useEffect(() => {
+    if (initialTab && initialTab !== activeTab) {
+      setActiveTabState(initialTab);
+    }
+  }, [initialTab]);
+
+  const setActiveTab = (tab) => {
+    setActiveTabState(tab);
+    if (onTabChange) {
+      onTabChange(tab);
+    }
+  };
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState("All");
   const [stockFilter, setStockFilter] = useState("All"); // 'All' | 'inStock' | 'outOfStock'
