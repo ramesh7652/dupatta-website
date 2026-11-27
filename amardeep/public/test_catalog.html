@@ -1,0 +1,23 @@
+<html>
+<body style="font-family: sans-serif; background: #222; color: #fff; padding: 20px;">
+<h2>Catalog of images in public/images</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 15px;">
+<script>
+const imgs = [
+  "1.jpeg", "2.jpeg", "3.jpeg", "4.jpeg", "5.jpeg", "6.jpeg", "7.jpeg", "8.jpeg", "9.jpeg", "10.jpeg",
+  "13.jpeg", "14.jpeg", "15.jpeg", "16.jpeg", "17.jpeg", "banarasi-silk.jpg", "bandhani-mustard.jpg",
+  "bandhani-pink.jpg", "chiffon-gotapatti.jpg", "cotton-blockprint.jpg", "hero-dupatta.jpg", "kota-doria.jpg",
+  "net-embroidered.jpg", "phulkari-red.jpg"
+];
+imgs.forEach(img => {
+  document.write(`
+    <div style="background: #333; padding: 10px; border-radius: 8px; width: 200px; text-align: center;">
+      <img src="http://localhost:5173/images/${img}" style="width: 100%; height: 180px; object-fit: cover; border-radius: 4px;" />
+      <div style="font-size: 13px; margin-top: 6px; word-break: break-all;">${img}</div>
+    </div>
+  `);
+});
+</script>
+</div>
+</body>
+</html>
