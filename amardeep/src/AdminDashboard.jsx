@@ -94,8 +94,24 @@ export default function AdminDashboard({
   initialProducts,
   initialTab = "overview",
   onTabChange,
+  navigate: routerNavigate,
 }) {
   const [activeTab, setActiveTabState] = useState(initialTab || "overview");
+
+  // Navigation URL synchronization helper
+  const navigateUrl = (url, replace = false) => {
+    if (routerNavigate) {
+      routerNavigate(url, replace);
+    } else {
+      try {
+        if (replace) {
+          window.history.replaceState({ path: url }, "", url);
+        } else {
+          window.history.pushState({ path: url }, "", url);
+        }
+      } catch (e) { }
+    }
+  };
 
   useEffect(() => {
     if (initialTab && initialTab !== activeTab) {
@@ -173,30 +189,150 @@ export default function AdminDashboard({
     role: "buyer",
   });
 
-  // Modal State for Add / Edit Product
-  const [editingProduct, setEditingProduct] = useState(null);
-  const [isNew, setIsNew] = useState(false);
-  const [formData, setFormData] = useState({
-    code: "",
-    name: "",
-    cat: "Najmin",
-    fabric: "Najmin",
-    cut: "2.25m",
-    price: 499,
-    mrp: 799,
-    image: "/images/1.jpeg",
-    description: "",
-    inStock: true,
-    variants: [
-      {
-        id: "ADH-v1",
-        color: "Rani Pink",
-        price: 499,
-        stock: 25,
-        image: "/images/1.jpeg",
-      },
-    ],
-  });
+  // Parse initial route on load / refresh (e.g. /admin/products/new, /admin/products/add, /admin/products/edit/:id)
+  const getInitialProductModalState = () => {
+    try {
+      const p = (window.location.pathname || "").replace(/\/$/, "");
+      if (
+        p === "/admin/products/new" ||
+        p === "/admin/products/add" ||
+        p === "/admin/add-product"
+      ) {
+        const nextId =
+          products && products.length ? Math.max(...products.map((item) => item.id)) + 1 : 1;
+        const defaultSku = `ADH-${String(nextId).padStart(2, "0")}`;
+        return {
+          isOpen: true,
+          isNew: true,
+          formData: {
+            id: nextId,
+            code: defaultSku,
+            name: "",
+            cat: "Najmin",
+            fabric: "Najmin (Chiffon)",
+            cut: "2.25m",
+            price: 499,
+            mrp: 799,
+            costPerItem: 320,
+            status: "Active",
+            productType: "Dupatta",
+            tags: "Festive, Surat Mill, Sequence",
+            barcode: "",
+            trackQuantity: true,
+            image: "/images/1.jpeg",
+            description: "",
+            inStock: true,
+            variants: [
+              {
+                id: `${defaultSku}-v1`,
+                color: "Rani Pink",
+                price: 499,
+                stock: 25,
+                image: "/images/1.jpeg",
+              },
+            ],
+          },
+        };
+      }
+      if (p.startsWith("/admin/products/edit/")) {
+        const editTarget = p.replace(/^\/admin\/products\/edit\/?/, "");
+        const prod =
+          products &&
+          products.find(
+            (item) =>
+              String(item.id) === editTarget ||
+              String(item.code).toLowerCase() === editTarget.toLowerCase()
+          );
+        if (prod) {
+          const existingVariants =
+            Array.isArray(prod.variants) && prod.variants.length > 0
+              ? prod.variants
+              : [
+                {
+                  id: `${prod.code || prod.id}-v1`,
+                  color: prod.color || "Standard",
+                  price: Number(prod.price) || 0,
+                  stock:
+                    prod.stock !== undefined
+                      ? Number(prod.stock)
+                      : prod.inStock !== false
+                        ? 25
+                        : 0,
+                  image: prod.image || "/images/1.jpeg",
+                },
+              ];
+          const firstPrice = existingVariants[0]?.price || prod.price || 499;
+          return {
+            isOpen: true,
+            isNew: false,
+            formData: {
+              ...prod,
+              cut: prod.cut || "2.25m",
+              price: firstPrice,
+              mrp: prod.mrp || Number(firstPrice) + 300,
+              costPerItem:
+                prod.costPerItem !== undefined
+                  ? prod.costPerItem
+                  : Math.round(Number(firstPrice) * 0.65),
+              status: prod.status || (prod.inStock !== false ? "Active" : "Draft"),
+              productType: prod.productType || "Dupatta",
+              tags: prod.tags || "Festive, Surat Mill",
+              barcode: prod.barcode || "",
+              trackQuantity: prod.trackQuantity !== undefined ? prod.trackQuantity : true,
+              image: existingVariants[0]?.image || prod.image || "/images/1.jpeg",
+              inStock: prod.inStock !== false,
+              variants: existingVariants.map((v, i) => ({
+                id: v.id || `${prod.code || prod.id}-v${i + 1}`,
+                color: v.color || "",
+                price: v.price !== undefined ? v.price : prod.price || 499,
+                stock: v.stock !== undefined ? v.stock : 25,
+                image: v.image || prod.image || "/images/1.jpeg",
+              })),
+            },
+          };
+        }
+      }
+    } catch (e) { }
+    return {
+      isOpen: false,
+      isNew: false,
+      formData: null,
+    };
+  };
+
+  const initialModalInfo = getInitialProductModalState();
+  const [editingProduct, setEditingProduct] = useState(initialModalInfo.isOpen);
+  const [isNew, setIsNew] = useState(initialModalInfo.isNew);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [formData, setFormData] = useState(
+    initialModalInfo.formData || {
+      code: "",
+      name: "",
+      cat: "Najmin",
+      fabric: "Najmin",
+      cut: "2.25m",
+      price: 499,
+      mrp: 799,
+      costPerItem: 320,
+      status: "Active",
+      productType: "Dupatta",
+      tags: "Festive, Surat Mill, Sequence",
+      barcode: "",
+      trackQuantity: true,
+      image: "/images/1.jpeg",
+      description: "",
+      inStock: true,
+      variants: [
+        {
+          id: "ADH-v1",
+          color: "Rani Pink",
+          price: 499,
+          stock: 25,
+          image: "/images/1.jpeg",
+        },
+      ],
+    }
+  );
 
   // Settings Form State
   const [settingsData, setSettingsData] = useState({ ...shopInfo });
@@ -264,8 +400,14 @@ export default function AdminDashboard({
     );
   };
 
+  // Close Product Modal & sync URL
+  const handleCloseProductModal = () => {
+    setEditingProduct(null);
+    navigateUrl("/admin/products");
+  };
+
   // Open Modal for Add Product
-  const handleAddNew = () => {
+  const handleAddNew = (updateUrl = true) => {
     setIsNew(true);
     const nextId = products.length ? Math.max(...products.map((p) => p.id)) + 1 : 1;
     const defaultSku = `ADH-${String(nextId).padStart(2, "0")}`;
@@ -278,6 +420,12 @@ export default function AdminDashboard({
       cut: "2.25m",
       price: 499,
       mrp: 799,
+      costPerItem: 320,
+      status: "Active",
+      productType: "Dupatta",
+      tags: "Festive, Surat Mill, Sequence",
+      barcode: "",
+      trackQuantity: true,
       image: "/images/1.jpeg",
       description: "",
       inStock: true,
@@ -292,28 +440,39 @@ export default function AdminDashboard({
       ],
     });
     setEditingProduct(true);
+    if (updateUrl) {
+      navigateUrl("/admin/products/new");
+    }
   };
 
   // Open Modal for Edit Product
-  const handleEdit = (p) => {
+  const handleEdit = (p, updateUrl = true) => {
     setIsNew(false);
     const existingVariants = Array.isArray(p.variants) && p.variants.length > 0
       ? p.variants
       : [
-          {
-            id: `${p.code || p.id}-v1`,
-            color: p.color || "Standard",
-            price: Number(p.price) || 0,
-            stock: p.stock !== undefined ? Number(p.stock) : (p.inStock !== false ? 25 : 0),
-            image: p.image || "/images/1.jpeg",
-          },
-        ];
+        {
+          id: `${p.code || p.id}-v1`,
+          color: p.color || "Standard",
+          price: Number(p.price) || 0,
+          stock: p.stock !== undefined ? Number(p.stock) : (p.inStock !== false ? 25 : 0),
+          image: p.image || "/images/1.jpeg",
+        },
+      ];
+
+    const firstPrice = existingVariants[0]?.price || p.price || 499;
 
     setFormData({
       ...p,
       cut: p.cut || "2.25m",
-      price: existingVariants[0]?.price || p.price || 499,
-      mrp: p.mrp || (Number(existingVariants[0]?.price || p.price || 499) + 300),
+      price: firstPrice,
+      mrp: p.mrp || (Number(firstPrice) + 300),
+      costPerItem: p.costPerItem !== undefined ? p.costPerItem : Math.round(Number(firstPrice) * 0.65),
+      status: p.status || (p.inStock !== false ? "Active" : "Draft"),
+      productType: p.productType || "Dupatta",
+      tags: p.tags || "Festive, Surat Mill",
+      barcode: p.barcode || "",
+      trackQuantity: p.trackQuantity !== undefined ? p.trackQuantity : true,
       image: existingVariants[0]?.image || p.image || "/images/1.jpeg",
       inStock: p.inStock !== false,
       variants: existingVariants.map((v, i) => ({
@@ -325,6 +484,58 @@ export default function AdminDashboard({
       })),
     });
     setEditingProduct(true);
+    if (updateUrl) {
+      navigateUrl(`/admin/products/edit/${p.id}`);
+    }
+  };
+
+  // URL history & browser popstate sync for product modals
+  useEffect(() => {
+    const handlePop = () => {
+      const p = (window.location.pathname || "").replace(/\/$/, "");
+      if (
+        p === "/admin/products/new" ||
+        p === "/admin/products/add" ||
+        p === "/admin/add-product"
+      ) {
+        handleAddNew(false);
+      } else if (p.startsWith("/admin/products/edit/")) {
+        const editTarget = p.replace(/^\/admin\/products\/edit\/?/, "");
+        const prod = products.find(
+          (item) =>
+            String(item.id) === editTarget ||
+            String(item.code).toLowerCase() === editTarget.toLowerCase()
+        );
+        if (prod) {
+          handleEdit(prod, false);
+        }
+      } else if (p.startsWith("/admin/products") || p === "/admin") {
+        setEditingProduct(null);
+      }
+    };
+    window.addEventListener("popstate", handlePop);
+    return () => window.removeEventListener("popstate", handlePop);
+  }, [products]);
+
+  // Media Drag-and-Drop and File helper
+  const handleMediaFileUpload = (file) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const dataUrl = event.target.result;
+      setFormData((prev) => {
+        const updatedVariants = prev.variants && prev.variants.length > 0 ? [...prev.variants] : [];
+        if (updatedVariants.length > 0) {
+          updatedVariants[0] = { ...updatedVariants[0], image: dataUrl };
+        }
+        return {
+          ...prev,
+          image: dataUrl,
+          variants: updatedVariants,
+        };
+      });
+    };
+    reader.readAsDataURL(file);
   };
 
   // Variant management handlers
@@ -405,9 +616,16 @@ export default function AdminDashboard({
 
     const primaryVariant = formData.variants[0];
     const totalStock = formData.variants.reduce((acc, v) => acc + (Number(v.stock) || 0), 0);
+    const isActive = formData.status === "Active";
 
     const cleaned = {
       ...formData,
+      status: formData.status || "Active",
+      productType: formData.productType || "Dupatta",
+      tags: formData.tags || "",
+      barcode: formData.barcode || "",
+      costPerItem: Number(formData.costPerItem) || 0,
+      trackQuantity: formData.trackQuantity !== false,
       variants: formData.variants.map((v, i) => ({
         id: v.id || `${formData.code}-v${i + 1}`,
         color: v.color.trim(),
@@ -418,7 +636,7 @@ export default function AdminDashboard({
       price: Number(primaryVariant.price) || 0,
       color: primaryVariant.color.trim(),
       stock: totalStock,
-      inStock: totalStock > 0,
+      inStock: isActive && totalStock > 0,
       image: primaryVariant.image || "/images/1.jpeg",
       mrp: Number(formData.mrp) || Number(primaryVariant.price) || 0,
     };
@@ -435,7 +653,7 @@ export default function AdminDashboard({
       showToast(`Updated ${cleaned.code} (${cleaned.variants.length} variant(s))`);
     }
 
-    setEditingProduct(null);
+    handleCloseProductModal();
   };
 
   // Delete Product
@@ -565,9 +783,12 @@ export default function AdminDashboard({
   const totalOrderValue = orders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
   const totalCustomers = users.filter((u) => u.role !== "admin").length;
 
-  // Margin calculation for product modal
+  // Margin & Profit calculation for Shopify product modal
   const priceNum = Number(formData.price) || 0;
   const mrpNum = Number(formData.mrp) || 0;
+  const costNum = Number(formData.costPerItem) || 0;
+  const profitNum = priceNum > costNum ? priceNum - costNum : 0;
+  const marginPct = priceNum > 0 ? Math.round((profitNum / priceNum) * 100) : 0;
   const savingAmount = mrpNum > priceNum ? mrpNum - priceNum : 0;
   const discountPct = mrpNum > 0 ? Math.round((savingAmount / mrpNum) * 100) : 0;
 
@@ -1532,62 +1753,564 @@ export default function AdminDashboard({
       </div>
 
       {/* =========================================================================
-          UPGRADED MODAL 1: PRODUCT ADD / EDIT MODAL
+          SHOPIFY-STYLE ADD / EDIT PRODUCT MODAL
           ========================================================================= */}
       {editingProduct && (
-        <div className="luxury-modal-backdrop" onClick={() => setEditingProduct(null)}>
-          <div className="luxury-modal-card product-modal-card" onClick={(e) => e.stopPropagation()}>
-            {/* Modal Top Header */}
-            <div className="luxury-modal-header">
-              <div className="lm-title-wrap">
-                <span className="lm-badge-pill">{isNew ? "New Catalog Item" : `SKU: ${formData.code}`}</span>
-                <h3>{isNew ? "Add New Dupatta Design" : `Edit Dupatta · ${formData.name || formData.code}`}</h3>
-                <p>Surat Wholesale & Boutique Catalog Management</p>
-              </div>
-              <button
-                type="button"
-                className="luxury-modal-close"
-                onClick={() => setEditingProduct(null)}
-                aria-label="Close modal"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveProduct} className="luxury-modal-body">
-              <div className="modal-sections-stack">
-                {/* Section 1: Basic Identity */}
-                <div className="modal-form-section">
-                  <div className="section-head-tag">
-                    <span className="tag-num">1</span>
-                    <b>Product Identity & Classification</b>
+        <div className="luxury-modal-backdrop" onClick={handleCloseProductModal}>
+          <div
+            className="luxury-modal-card product-modal-card shopify-modal-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <form onSubmit={handleSaveProduct} className="shopify-product-form">
+              {/* Top Action Bar (Shopify style) */}
+              <div className="shopify-top-bar">
+                <div className="shopify-top-left">
+                  <button
+                    type="button"
+                    className="shopify-header-back-btn"
+                    onClick={handleCloseProductModal}
+                    title="Back to products"
+                  >
+                    ←
+                  </button>
+                  <div className="shopify-title-meta">
+                    <div className="shopify-breadcrumb">
+                      <span>Products</span>
+                      <span className="shopify-bread-sep">/</span>
+                      <span className="shopify-bread-curr">
+                        {isNew ? "Add product" : (formData.name || formData.code)}
+                      </span>
+                    </div>
+                    <div className="shopify-heading-row">
+                      <h2 className="shopify-main-title">
+                        {isNew ? "Add product" : `Edit product · ${formData.name || formData.code}`}
+                      </h2>
+                      <span
+                        className={`shopify-status-pill ${formData.status === "Active" ? "pill-active" : "pill-draft"
+                          }`}
+                      >
+                        ● {formData.status || "Active"}
+                      </span>
+                    </div>
                   </div>
-                  <div className="form-grid-duo">
-                    <div className="form-group">
-                      <label>Item SKU Code *</label>
-                      <div className="input-with-icon">
-                        <span className="input-icon">
-                          <IconTag size={15} color="#888" />
-                        </span>
+                </div>
+
+                <div className="shopify-top-actions">
+                  <button
+                    type="button"
+                    className="shopify-btn-discard"
+                    onClick={handleCloseProductModal}
+                  >
+                    Discard
+                  </button>
+                  <button type="submit" className="shopify-btn-save">
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    className="shopify-modal-close"
+                    onClick={handleCloseProductModal}
+                    aria-label="Close modal"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              {/* Scrollable Shopify Content Body */}
+              <div className="shopify-modal-body">
+                <div className="shopify-grid-layout">
+                  {/* ================= LEFT COLUMN (LARGE) ================= */}
+                  <div className="shopify-main-col">
+                    {/* 1. Title & Description Card */}
+                    <div className="shopify-card">
+                      <div className="shopify-form-group">
+                        <label className="shopify-label">Title *</label>
                         <input
                           type="text"
-                          className="luxury-input uppercase"
-                          value={formData.code}
-                          onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                          placeholder="e.g. ADH-18"
+                          className="shopify-input shopify-input-title"
+                          value={formData.name}
+                          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                          placeholder="e.g. Najmin Royal Sequence Strips Dupatta"
                           required
+                        />
+                      </div>
+
+                      <div className="shopify-form-group" style={{ marginBottom: 0 }}>
+                        <label className="shopify-label">Description</label>
+                        <textarea
+                          className="shopify-textarea"
+                          rows="4"
+                          value={formData.description}
+                          onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                          placeholder="Describe the dupatta weave, zari embellishment, borders, fabric feel, and wholesale packaging notes..."
                         />
                       </div>
                     </div>
 
-                    <div className="form-group">
-                      <label>Fabric Category *</label>
-                      <div className="input-with-icon">
-                        <span className="input-icon">
-                          <IconFabric size={15} color="#888" />
+                    {/* 2. Media Card (Upload, Drag-and-Drop, Preview) */}
+                    <div className="shopify-card">
+                      <div className="shopify-card-header">
+                        <h4 className="shopify-card-title">Media</h4>
+                        <span className="shopify-card-subtitle">
+                          Add photos for wholesale catalog display and buyer zoom preview
                         </span>
+                      </div>
+
+                      {/* Drag-and-Drop Zone */}
+                      <div
+                        className={`shopify-dropzone ${isDraggingOver ? "dropzone-active" : ""}`}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          setIsDraggingOver(true);
+                        }}
+                        onDragLeave={(e) => {
+                          e.preventDefault();
+                          setIsDraggingOver(false);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          setIsDraggingOver(false);
+                          const file = e.dataTransfer.files?.[0];
+                          if (file) handleMediaFileUpload(file);
+                        }}
+                      >
+                        <div className="dropzone-inner">
+                          <div className="dropzone-icon-wrap">
+                            <IconSparkle size={22} color="#7A1C2E" />
+                          </div>
+                          <div className="dropzone-text">
+                            <strong>Drag and drop image here</strong>
+                            <span>Supports PNG, JPG, WEBP from your computer</span>
+                          </div>
+                          <div className="dropzone-actions">
+                            <label className="shopify-btn-upload">
+                              <span>Add file</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                style={{ display: "none" }}
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (file) handleMediaFileUpload(file);
+                                }}
+                              />
+                            </label>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Preset Catalog Library Quick Selector */}
+                      <div className="shopify-media-presets">
+                        <span className="preset-label">Quick select from catalog store images:</span>
+                        <div className="preset-thumbnails-row">
+                          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map((num) => {
+                            const imgPath = `/images/${num}.jpeg`;
+                            const isSelected = formData.image === imgPath;
+                            return (
+                              <button
+                                type="button"
+                                key={num}
+                                className={`preset-thumb-btn ${isSelected ? "selected" : ""}`}
+                                onClick={() => {
+                                  setFormData((prev) => {
+                                    const updatedVariants = prev.variants && prev.variants.length > 0 ? [...prev.variants] : [];
+                                    if (updatedVariants.length > 0) {
+                                      updatedVariants[0] = { ...updatedVariants[0], image: imgPath };
+                                    }
+                                    return { ...prev, image: imgPath, variants: updatedVariants };
+                                  });
+                                }}
+                                title={`Select /images/${num}.jpeg`}
+                              >
+                                <img src={imgPath} alt={`Preset ${num}`} onError={(e) => { e.target.src = "/logo.jpg"; }} />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Remote URL fallback input */}
+                      <div className="shopify-form-group" style={{ marginTop: "14px", marginBottom: "16px" }}>
+                        <label className="shopify-label" style={{ fontSize: "12px", color: "#6d7175" }}>
+                          Or enter image URL path:
+                        </label>
+                        <input
+                          type="text"
+                          className="shopify-input"
+                          value={formData.image}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setFormData((prev) => {
+                              const updatedVariants = prev.variants && prev.variants.length > 0 ? [...prev.variants] : [];
+                              if (updatedVariants.length > 0) {
+                                updatedVariants[0] = { ...updatedVariants[0], image: val };
+                              }
+                              return { ...prev, image: val, variants: updatedVariants };
+                            });
+                          }}
+                          placeholder="/images/1.jpeg or https://..."
+                        />
+                      </div>
+
+                      {/* Media Preview Gallery */}
+                      <div className="shopify-media-gallery">
+                        <div className="media-preview-card primary-preview">
+                          <img
+                            src={formData.image || "/images/1.jpeg"}
+                            alt="Primary preview"
+                            onError={(e) => { e.target.src = "/logo.jpg"; }}
+                          />
+                          <span className="media-badge">Primary Media</span>
+                        </div>
+                        {(formData.variants || []).map((v, i) => (
+                          <div key={v.id || i} className="media-preview-card">
+                            <img
+                              src={v.image || "/images/1.jpeg"}
+                              alt={v.color || `Variant ${i + 1}`}
+                              onError={(e) => { e.target.src = "/logo.jpg"; }}
+                            />
+                            <span className="media-badge variant-badge">
+                              {v.color || `Var #${i + 1}`}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* 3. Pricing Card (Price, Compare-at, Cost per item) */}
+                    <div className="shopify-card">
+                      <div className="shopify-card-header">
+                        <h4 className="shopify-card-title">Pricing</h4>
+                      </div>
+
+                      <div className="shopify-pricing-grid">
+                        <div className="shopify-form-group">
+                          <label className="shopify-label">Wholesale Price (₹) *</label>
+                          <div className="shopify-currency-wrap">
+                            <span className="shopify-curr">₹</span>
+                            <input
+                              type="number"
+                              className="shopify-input shopify-price-input"
+                              value={formData.price}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                setFormData((prev) => {
+                                  const updatedVariants = prev.variants && prev.variants.length > 0 ? [...prev.variants] : [];
+                                  if (updatedVariants.length > 0) {
+                                    updatedVariants[0] = { ...updatedVariants[0], price: val };
+                                  }
+                                  return { ...prev, price: val, variants: updatedVariants };
+                                });
+                              }}
+                              placeholder="499"
+                              required
+                            />
+                          </div>
+                        </div>
+
+                        <div className="shopify-form-group">
+                          <label className="shopify-label">Compare-at price (MRP ₹)</label>
+                          <div className="shopify-currency-wrap">
+                            <span className="shopify-curr">₹</span>
+                            <input
+                              type="number"
+                              className="shopify-input"
+                              value={formData.mrp}
+                              onChange={(e) => setFormData({ ...formData, mrp: e.target.value })}
+                              placeholder="799"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="shopify-form-group">
+                          <label className="shopify-label">Cost per item (₹)</label>
+                          <div className="shopify-currency-wrap">
+                            <span className="shopify-curr">₹</span>
+                            <input
+                              type="number"
+                              className="shopify-input"
+                              value={formData.costPerItem}
+                              onChange={(e) => setFormData({ ...formData, costPerItem: e.target.value })}
+                              placeholder="320"
+                            />
+                          </div>
+                          <span className="shopify-input-hint">Customers won't see this</span>
+                        </div>
+                      </div>
+
+                      {/* Profit and Margin Analysis Strip */}
+                      <div className="shopify-margin-bar">
+                        <div className="margin-col">
+                          <span className="margin-metric-lbl">Profit</span>
+                          <strong className="margin-metric-val">₹{profitNum}</strong>
+                        </div>
+                        <div className="margin-sep"></div>
+                        <div className="margin-col">
+                          <span className="margin-metric-lbl">Margin</span>
+                          <strong className="margin-metric-val margin-green">{marginPct}%</strong>
+                        </div>
+                        <div className="margin-sep"></div>
+                        <div className="margin-col">
+                          <span className="margin-metric-lbl">Buyer Discount</span>
+                          <strong className="margin-metric-val">{discountPct}% OFF</strong>
+                          <span className="margin-metric-sub">Saves ₹{savingAmount} vs MRP</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 4. Inventory Card (SKU, Quantity, Barcode, Track Qty) */}
+                    <div className="shopify-card">
+                      <div className="shopify-card-header">
+                        <h4 className="shopify-card-title">Inventory</h4>
+                      </div>
+
+                      <div className="shopify-grid-2">
+                        <div className="shopify-form-group">
+                          <label className="shopify-label">SKU (Stock Keeping Unit) *</label>
+                          <input
+                            type="text"
+                            className="shopify-input uppercase"
+                            value={formData.code}
+                            onChange={(e) => setFormData({ ...formData, code: e.target.value })}
+                            placeholder="e.g. ADH-18"
+                            required
+                          />
+                        </div>
+
+                        <div className="shopify-form-group">
+                          <label className="shopify-label">Barcode (ISBN, UPC, GTIN, etc.)</label>
+                          <input
+                            type="text"
+                            className="shopify-input"
+                            value={formData.barcode}
+                            onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
+                            placeholder="e.g. 8901234567890"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="shopify-checkbox-row">
+                        <label className="shopify-custom-checkbox">
+                          <input
+                            type="checkbox"
+                            checked={formData.trackQuantity !== false}
+                            onChange={(e) => setFormData({ ...formData, trackQuantity: e.target.checked })}
+                          />
+                          <span className="checkbox-indicator"></span>
+                          <span className="checkbox-text">Track quantity</span>
+                        </label>
+                      </div>
+
+                      <div className="shopify-stock-summary">
+                        <div className="stock-summary-left">
+                          <span className="stock-label">Total Warehouse Inventory:</span>
+                          <strong className="stock-count">
+                            {(formData.variants || []).reduce((acc, v) => acc + (Number(v.stock) || 0), 0)} pcs available
+                          </strong>
+                        </div>
+                        <span className={`stock-status-pill ${(formData.variants || []).reduce((acc, v) => acc + (Number(v.stock) || 0), 0) > 0 ? "in-stock" : "out-of-stock"}`}>
+                          {(formData.variants || []).reduce((acc, v) => acc + (Number(v.stock) || 0), 0) > 0 ? "In Stock" : "Out of Stock"}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* 5. Variants Card (Size/Cut, Color, Price, Stock, Image) */}
+                    <div className="shopify-card">
+                      <div className="shopify-card-header shopify-flex-between">
+                        <div>
+                          <h4 className="shopify-card-title">Variants</h4>
+                          <span className="shopify-card-subtitle">
+                            Manage sizes, colors, individual variant prices, and warehouse counts
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="shopify-btn-add-variant"
+                          onClick={handleAddVariant}
+                        >
+                          + Add variant
+                        </button>
+                      </div>
+
+                      {/* Shared Option: Size / Cut Length */}
+                      <div className="shopify-form-group" style={{ maxWidth: "280px", marginBottom: "20px" }}>
+                        <label className="shopify-label">Size / Cut Length Standard</label>
+                        <input
+                          type="text"
+                          className="shopify-input"
+                          value={formData.cut}
+                          onChange={(e) => setFormData({ ...formData, cut: e.target.value })}
+                          placeholder="e.g. 2.25m Full Standard"
+                        />
+                      </div>
+
+                      {/* Dynamic Variant Rows */}
+                      <div className="shopify-variants-list">
+                        {(formData.variants || []).map((v, index) => (
+                          <div key={v.id || index} className="shopify-variant-item">
+                            <div className="variant-item-top">
+                              <div className="variant-item-title">
+                                <span className="variant-number">#{index + 1}</span>
+                                <strong className="variant-name">{v.color ? v.color : "Untitled Color"}</strong>
+                              </div>
+                              {formData.variants.length > 1 ? (
+                                <button
+                                  type="button"
+                                  className="shopify-variant-remove"
+                                  onClick={() => handleRemoveVariant(index)}
+                                  title="Delete variant"
+                                >
+                                  Remove
+                                </button>
+                              ) : (
+                                <span className="variant-required-pill">Required (Min 1)</span>
+                              )}
+                            </div>
+
+                            <div className="shopify-variant-fields">
+                              {/* Color */}
+                              <div className="shopify-form-group">
+                                <label className="shopify-label">Color Shade *</label>
+                                <input
+                                  type="text"
+                                  className="shopify-input"
+                                  value={v.color}
+                                  onChange={(e) => handleVariantChange(index, "color", e.target.value)}
+                                  placeholder="e.g. Rani Pink, Royal Navy"
+                                  required
+                                />
+                              </div>
+
+                              {/* Price */}
+                              <div className="shopify-form-group">
+                                <label className="shopify-label">Price (₹) *</label>
+                                <div className="shopify-currency-wrap">
+                                  <span className="shopify-curr">₹</span>
+                                  <input
+                                    type="number"
+                                    className="shopify-input"
+                                    value={v.price}
+                                    onChange={(e) => handleVariantChange(index, "price", e.target.value)}
+                                    placeholder="499"
+                                    required
+                                  />
+                                </div>
+                              </div>
+
+                              {/* Stock */}
+                              <div className="shopify-form-group">
+                                <label className="shopify-label">Available (pcs) *</label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  className="shopify-input"
+                                  value={v.stock}
+                                  onChange={(e) => handleVariantChange(index, "stock", e.target.value)}
+                                  placeholder="25"
+                                  required
+                                />
+                              </div>
+
+                              {/* Image */}
+                              <div className="shopify-form-group variant-image-block">
+                                <label className="shopify-label">Variant Photo</label>
+                                <div className="variant-img-uploader">
+                                  <div className="variant-img-thumb">
+                                    <img
+                                      src={v.image || "/images/1.jpeg"}
+                                      alt={v.color || "Variant"}
+                                      onError={(e) => { e.target.src = "/logo.jpg"; }}
+                                    />
+                                  </div>
+                                  <div className="variant-img-controls">
+                                    <input
+                                      type="text"
+                                      className="shopify-input variant-url-input"
+                                      value={v.image}
+                                      onChange={(e) => handleVariantChange(index, "image", e.target.value)}
+                                      placeholder="/images/1.jpeg"
+                                    />
+                                    <label className="shopify-btn-mini-upload">
+                                      <span>Upload</span>
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        style={{ display: "none" }}
+                                        onChange={(e) => handleVariantImageUpload(index, e)}
+                                      />
+                                    </label>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* ================= RIGHT COLUMN (NARROW) ================= */}
+                  <div className="shopify-side-col">
+                    {/* 1. Status Card (Active / Draft) */}
+                    <div className="shopify-card">
+                      <div className="shopify-card-header">
+                        <h4 className="shopify-card-title">Status</h4>
+                      </div>
+
+                      <div className="shopify-form-group">
                         <select
-                          className="luxury-select"
+                          className="shopify-select"
+                          value={formData.status || "Active"}
+                          onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                        >
+                          <option value="Active">Active</option>
+                          <option value="Draft">Draft</option>
+                        </select>
+                      </div>
+
+                      <p className="shopify-status-hint">
+                        {formData.status === "Active"
+                          ? "Active products are visible to wholesale buyers in the store catalog and can be added to cart."
+                          : "Draft products are saved but hidden from the wholesale catalog."}
+                      </p>
+
+                      <div className="shopify-checkbox-row" style={{ marginTop: "16px", paddingTop: "14px", borderTop: "1px solid #e1e3e5" }}>
+                        <label className="shopify-custom-checkbox">
+                          <input
+                            type="checkbox"
+                            checked={formData.inStock}
+                            onChange={(e) => setFormData({ ...formData, inStock: e.target.checked })}
+                          />
+                          <span className="checkbox-indicator"></span>
+                          <span className="checkbox-text">In stock availability</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    {/* 2. Product Organization Card */}
+                    <div className="shopify-card">
+                      <div className="shopify-card-header">
+                        <h4 className="shopify-card-title">Product organization</h4>
+                      </div>
+
+                      {/* Product Type */}
+                      <div className="shopify-form-group">
+                        <label className="shopify-label">Product type</label>
+                        <input
+                          type="text"
+                          className="shopify-input"
+                          value={formData.productType || "Dupatta"}
+                          onChange={(e) => setFormData({ ...formData, productType: e.target.value })}
+                          placeholder="e.g. Dupatta, Stole, Scarf"
+                        />
+                      </div>
+
+                      {/* Collection */}
+                      <div className="shopify-form-group">
+                        <label className="shopify-label">Collection</label>
+                        <select
+                          className="shopify-select"
                           value={formData.cat}
                           onChange={(e) => setFormData({ ...formData, cat: e.target.value })}
                         >
@@ -1600,233 +2323,105 @@ export default function AdminDashboard({
                           <option value="Bandhani">Bandhani & Ombre</option>
                         </select>
                       </div>
-                    </div>
 
-                    <div className="form-group full-width">
-                      <label>Dupatta Title / Name *</label>
-                      <input
-                        type="text"
-                        className="luxury-input"
-                        value={formData.name}
-                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        placeholder="e.g. Najmin Royal Sequence Strips Dupatta"
-                        required
-                      />
-                    </div>
-
-                    <div className="form-group">
-                      <label>Fabric Specification</label>
-                      <input
-                        type="text"
-                        className="luxury-input"
-                        value={formData.fabric}
-                        onChange={(e) => setFormData({ ...formData, fabric: e.target.value })}
-                        placeholder="e.g. Najmin (Chiffon Soft Weave)"
-                      />
-                    </div>
-
-                    <div className="form-group">
-                      <label>Cut / Length Standard</label>
-                      <input
-                        type="text"
-                        className="luxury-input"
-                        value={formData.cut}
-                        onChange={(e) => setFormData({ ...formData, cut: e.target.value })}
-                        placeholder="e.g. 2.25m Full Standard"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section 2: Product Variants (Color, Price, Stock, Image) */}
-                <div className="modal-form-section variants-section-wrapper">
-                  <div className="variants-section-header">
-                    <div className="section-head-tag" style={{ marginBottom: 0 }}>
-                      <span className="tag-num">2</span>
-                      <b>Color Variants & Inventory *</b>
-                      <span className="variants-count-badge">
-                        {formData.variants?.length || 0} {formData.variants?.length === 1 ? "Variant" : "Variants"}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      className="btn-add-variant-row"
-                      onClick={handleAddVariant}
-                      title="Add another color variant"
-                    >
-                      <IconSparkle size={13} color="#FFFFFF" />
-                      <span>+ Add Variant</span>
-                    </button>
-                  </div>
-
-                  <p className="variants-section-sub">
-                    Each color variant has its own wholesale price, warehouse stock, and catalog photo. At least one variant is required.
-                  </p>
-
-                  <div className="variant-rows-container">
-                    {(formData.variants || []).map((v, index) => (
-                      <div key={v.id || index} className="variant-row-item">
-                        <div className="variant-row-topbar">
-                          <span className="variant-index-tag">Variant #{index + 1}</span>
-                          <span className="variant-color-title">{v.color ? v.color : "Untitled Color"}</span>
-                          {formData.variants.length > 1 ? (
-                            <button
-                              type="button"
-                              className="btn-remove-variant-row"
-                              onClick={() => handleRemoveVariant(index)}
-                              title="Delete this variant"
-                            >
-                              <IconClose size={13} />
-                              <span>Remove</span>
-                            </button>
-                          ) : (
-                            <span className="variant-required-tag">Required (Min 1)</span>
-                          )}
-                        </div>
-
-                        <div className="variant-row-grid">
-                          {/* Color */}
-                          <div className="form-group">
-                            <label>Color Shade *</label>
-                            <input
-                              type="text"
-                              className="luxury-input"
-                              value={v.color}
-                              onChange={(e) => handleVariantChange(index, "color", e.target.value)}
-                              placeholder="e.g. Rani Pink, Royal Navy, Gold"
-                              required
-                            />
-                          </div>
-
-                          {/* Price */}
-                          <div className="form-group">
-                            <label>Wholesale Price (₹) *</label>
-                            <div className="input-with-currency">
-                              <span className="curr-symbol">₹</span>
-                              <input
-                                type="number"
-                                className="luxury-input price-font"
-                                value={v.price}
-                                onChange={(e) => handleVariantChange(index, "price", e.target.value)}
-                                placeholder="499"
-                                required
-                              />
-                            </div>
-                          </div>
-
-                          {/* Stock */}
-                          <div className="form-group">
-                            <label>Stock Qty (pcs) *</label>
-                            <input
-                              type="number"
-                              min="0"
-                              className="luxury-input"
-                              value={v.stock}
-                              onChange={(e) => handleVariantChange(index, "stock", e.target.value)}
-                              placeholder="25"
-                              required
-                            />
-                          </div>
-
-                          {/* Image Upload */}
-                          <div className="form-group variant-image-field">
-                            <label>Variant Image *</label>
-                            <div className="variant-image-control">
-                              <div className="variant-thumb-preview">
-                                <img
-                                  src={v.image || "/images/1.jpeg"}
-                                  alt={v.color || "Variant"}
-                                  onError={(e) => { e.target.src = "/logo.jpg"; }}
-                                />
-                              </div>
-                              <div className="variant-img-inputs">
-                                <input
-                                  type="text"
-                                  className="luxury-input"
-                                  value={v.image}
-                                  onChange={(e) => handleVariantChange(index, "image", e.target.value)}
-                                  placeholder="/images/1.jpeg or image URL"
-                                />
-                                <label className="btn-variant-upload-label">
-                                  <span>Upload Image</span>
-                                  <input
-                                    type="file"
-                                    accept="image/*"
-                                    style={{ display: "none" }}
-                                    onChange={(e) => handleVariantImageUpload(index, e)}
-                                  />
-                                </label>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Section 3: Pricing, MRP & Margin Calculator */}
-                <div className="modal-form-section">
-                  <div className="section-head-tag">
-                    <span className="tag-num">3</span>
-                    <b>Maximum Retail Price (MRP) & Margin Guide</b>
-                  </div>
-                  <div className="pricing-split-row">
-                    <div className="form-group">
-                      <label>Maximum Retail Price (MRP ₹)</label>
-                      <div className="input-with-currency">
-                        <span className="curr-symbol">₹</span>
+                      {/* Fabric Specification */}
+                      <div className="shopify-form-group">
+                        <label className="shopify-label">Fabric Specification</label>
                         <input
-                          type="number"
-                          className="luxury-input price-font"
-                          value={formData.mrp}
-                          onChange={(e) => setFormData({ ...formData, mrp: e.target.value })}
-                          placeholder="799"
+                          type="text"
+                          className="shopify-input"
+                          value={formData.fabric}
+                          onChange={(e) => setFormData({ ...formData, fabric: e.target.value })}
+                          placeholder="e.g. Najmin (Chiffon Soft Weave)"
                         />
                       </div>
-                    </div>
 
-                    {/* Live Margin Calculation Card */}
-                    <div className="margin-calculator-card">
-                      <span className="margin-card-label">Retailer Profit & Discount:</span>
-                      <div className="margin-calc-val">
-                        <strong className="margin-discount-pct">{discountPct}% OFF</strong>
-                        <span className="margin-saving-cash">Buyer saves ₹{savingAmount} / pc</span>
+                      {/* Vendor */}
+                      <div className="shopify-form-group">
+                        <label className="shopify-label">Vendor</label>
+                        <input
+                          type="text"
+                          className="shopify-input shopify-readonly"
+                          value="Amardeep Dupatta House (Surat)"
+                          readOnly
+                        />
+                      </div>
+
+                      {/* Tags */}
+                      <div className="shopify-form-group" style={{ marginBottom: 0 }}>
+                        <label className="shopify-label">Tags</label>
+                        <input
+                          type="text"
+                          className="shopify-input"
+                          value={formData.tags || ""}
+                          onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
+                          placeholder="Festive, Surat Mill, Sequence..."
+                        />
+
+                        {/* Interactive Tag Chips */}
+                        <div className="shopify-tag-chips">
+                          {(formData.tags || "")
+                            .split(",")
+                            .map((t) => t.trim())
+                            .filter(Boolean)
+                            .map((tag, idx) => (
+                              <span key={idx} className="shopify-tag-pill">
+                                {tag}
+                                <button
+                                  type="button"
+                                  className="tag-remove-x"
+                                  onClick={() => {
+                                    const allTags = (formData.tags || "")
+                                      .split(",")
+                                      .map((t) => t.trim())
+                                      .filter(Boolean);
+                                    const filtered = allTags.filter((_, i) => i !== idx);
+                                    setFormData({ ...formData, tags: filtered.join(", ") });
+                                  }}
+                                >
+                                  ✕
+                                </button>
+                              </span>
+                            ))}
+                        </div>
+
+                        {/* Suggested Tags Quick Add */}
+                        <div className="shopify-suggested-tags">
+                          <span className="suggested-label">Suggested:</span>
+                          {["Festive", "Surat Mill", "Sequence", "Bridal", "Pure Silk", "4-Side Lace"].map((st) => (
+                            <button
+                              type="button"
+                              key={st}
+                              className="suggested-tag-btn"
+                              onClick={() => {
+                                const current = (formData.tags || "").split(",").map((t) => t.trim()).filter(Boolean);
+                                if (!current.includes(st)) {
+                                  const updated = [...current, st].join(", ");
+                                  setFormData({ ...formData, tags: updated });
+                                }
+                              }}
+                            >
+                              + {st}
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </div>
-
-                {/* Section 4: Description & Work Details */}
-                <div className="modal-form-section">
-                  <div className="section-head-tag">
-                    <span className="tag-num">4</span>
-                    <b>Craft, Border & Embellishment Notes</b>
-                  </div>
-                  <div className="form-group full-width">
-                    <textarea
-                      className="luxury-textarea"
-                      rows="3"
-                      value={formData.description}
-                      onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                      placeholder="e.g. Embellished with 4-side golden lace, multi-row sequence borders, and soft hand feel..."
-                    />
                   </div>
                 </div>
               </div>
 
-              {/* Modal Sticky Bottom Bar */}
-              <div className="luxury-modal-footer">
+              {/* Bottom Sticky Action Footer */}
+              <div className="shopify-bottom-bar">
                 <button
                   type="button"
-                  className="btn-luxury-cancel"
-                  onClick={() => setEditingProduct(null)}
+                  className="shopify-btn-discard"
+                  onClick={handleCloseProductModal}
                 >
-                  Discard Changes
+                  Discard
                 </button>
-                <button type="submit" className="btn-luxury-submit">
-                  {isNew ? "+ Create Dupatta Design" : "Save Product Changes"}
+                <button type="submit" className="shopify-btn-save">
+                  {isNew ? "Save Product" : "Save Changes"}
                 </button>
               </div>
             </form>
@@ -4432,5 +5027,799 @@ const adminCss = `
 .btn-variant-upload-label:hover {
   background: #E7E0D5;
   color: #1C1917;
+}
+
+/* =========================================================================
+   SHOPIFY-STYLE ADD / EDIT PRODUCT PAGE MODAL CSS
+   ========================================================================= */
+
+.shopify-modal-card {
+  max-width: 1180px !important;
+  width: 96vw !important;
+  max-height: 94vh !important;
+  background: #f6f6f7 !important;
+  border-radius: 14px !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.4) !important;
+}
+
+.shopify-product-form {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-height: 94vh;
+  overflow: hidden;
+}
+
+/* Top Action Header */
+.shopify-top-bar {
+  background: #ffffff;
+  border-bottom: 1px solid #e1e3e5;
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+  z-index: 5;
+}
+
+.shopify-top-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.shopify-header-back-btn {
+  background: transparent;
+  border: 1px solid #dcdfe3;
+  border-radius: 6px;
+  width: 32px;
+  height: 32px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #5c5f62;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+.shopify-header-back-btn:hover {
+  background: #f1f2f4;
+  color: #202223;
+  border-color: #babfc3;
+}
+
+.shopify-title-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.shopify-breadcrumb {
+  font-size: 11px;
+  color: #6d7175;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.shopify-bread-sep {
+  color: #8c9196;
+}
+.shopify-bread-curr {
+  color: #202223;
+  font-weight: 600;
+}
+
+.shopify-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.shopify-main-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #202223;
+  margin: 0;
+}
+
+.shopify-status-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+}
+.shopify-status-pill.pill-active {
+  background: #e4f7eb;
+  color: #108043;
+  border: 1px solid #b7ecc9;
+}
+.shopify-status-pill.pill-draft {
+  background: #f1f2f4;
+  color: #6d7175;
+  border: 1px solid #dcdfe3;
+}
+
+.shopify-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.shopify-btn-discard {
+  background: #ffffff;
+  border: 1px solid #babfc3;
+  color: #202223;
+  border-radius: 6px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.shopify-btn-discard:hover {
+  background: #f6f6f7;
+  border-color: #8c9196;
+}
+
+.shopify-btn-save {
+  background: #7A1C2E;
+  border: 1px solid #7A1C2E;
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 8px 20px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  transition: all 0.15s ease;
+}
+.shopify-btn-save:hover {
+  background: #601423;
+  border-color: #601423;
+}
+
+.shopify-modal-close {
+  background: transparent;
+  border: none;
+  font-size: 18px;
+  color: #6d7175;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+.shopify-modal-close:hover {
+  background: #f1f2f4;
+  color: #202223;
+}
+
+/* Scrollable Content */
+.shopify-modal-body {
+  padding: 24px;
+  overflow-y: auto;
+  flex: 1;
+  background: #f6f6f7;
+}
+
+/* Two Column Layout */
+.shopify-grid-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.shopify-main-col,
+.shopify-side-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Shopify Card */
+.shopify-card {
+  background: #ffffff;
+  border: 1px solid #e1e3e5;
+  border-radius: 10px;
+  padding: 20px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.shopify-card-header {
+  margin-bottom: 14px;
+}
+.shopify-card-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #202223;
+  margin: 0;
+}
+.shopify-card-subtitle {
+  font-size: 12px;
+  color: #6d7175;
+  margin-top: 4px;
+  display: block;
+}
+
+/* Form inputs */
+.shopify-form-group {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 14px;
+}
+.shopify-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #303030;
+  margin-bottom: 6px;
+}
+.shopify-input,
+.shopify-select,
+.shopify-textarea {
+  width: 100%;
+  border: 1px solid #c9cccf;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #202223;
+  background: #ffffff;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  box-sizing: border-box;
+  font-family: inherit;
+}
+.shopify-input:focus,
+.shopify-select:focus,
+.shopify-textarea:focus {
+  outline: none;
+  border-color: #7A1C2E;
+  box-shadow: 0 0 0 2px rgba(122, 28, 46, 0.15);
+}
+.shopify-input-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.shopify-readonly {
+  background: #f6f6f7;
+  color: #6d7175;
+  cursor: default;
+}
+.shopify-input-hint {
+  font-size: 11px;
+  color: #6d7175;
+  margin-top: 4px;
+}
+
+.shopify-currency-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.shopify-curr {
+  position: absolute;
+  left: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #6d7175;
+  pointer-events: none;
+}
+.shopify-currency-wrap input {
+  padding-left: 24px;
+}
+
+/* Media Card & Dropzone */
+.shopify-dropzone {
+  border: 2px dashed #c9cccf;
+  border-radius: 8px;
+  background: #fafbfb;
+  padding: 22px 16px;
+  text-align: center;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+.shopify-dropzone.dropzone-active {
+  border-color: #7A1C2E;
+  background: rgba(122, 28, 46, 0.04);
+}
+.dropzone-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.dropzone-icon-wrap {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #fdf5f6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dropzone-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dropzone-text strong {
+  font-size: 13px;
+  color: #202223;
+}
+.dropzone-text span {
+  font-size: 11px;
+  color: #6d7175;
+}
+.shopify-btn-upload {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  border: 1px solid #babfc3;
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #202223;
+  cursor: pointer;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.05);
+  margin-top: 4px;
+}
+.shopify-btn-upload:hover {
+  background: #f6f6f7;
+  border-color: #8c9196;
+}
+
+/* Presets Strip */
+.shopify-media-presets {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed #e1e3e5;
+}
+.preset-label {
+  font-size: 11px;
+  color: #6d7175;
+  font-weight: 600;
+  display: block;
+  margin-bottom: 6px;
+}
+.preset-thumbnails-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 2px;
+}
+.preset-thumb-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  border: 2px solid transparent;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+  flex-shrink: 0;
+  background: #f1f2f4;
+  transition: all 0.15s ease;
+}
+.preset-thumb-btn.selected {
+  border-color: #7A1C2E;
+  box-shadow: 0 0 0 1px #7A1C2E;
+}
+.preset-thumb-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Media Gallery Preview */
+.shopify-media-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.media-preview-card {
+  position: relative;
+  border-radius: 8px;
+  border: 1px solid #e1e3e5;
+  overflow: hidden;
+  aspect-ratio: 1;
+  background: #f6f6f7;
+}
+.media-preview-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.media-badge {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  right: 4px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 600;
+  text-align: center;
+  padding: 2px 4px;
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.media-badge.variant-badge {
+  background: rgba(32, 34, 35, 0.85);
+}
+.primary-preview .media-badge {
+  background: #7A1C2E;
+}
+
+/* Pricing Grid */
+.shopify-pricing-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 600px) {
+  .shopify-pricing-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.shopify-margin-bar {
+  display: flex;
+  align-items: center;
+  background: #f6f6f7;
+  border: 1px solid #e1e3e5;
+  border-radius: 8px;
+  padding: 10px 16px;
+  margin-top: 10px;
+  gap: 16px;
+}
+.margin-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.margin-metric-lbl {
+  font-size: 10px;
+  color: #6d7175;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.margin-metric-val {
+  font-size: 13px;
+  color: #202223;
+  font-weight: 700;
+}
+.margin-green {
+  color: #108043;
+}
+.margin-metric-sub {
+  font-size: 10px;
+  color: #6d7175;
+}
+.margin-sep {
+  width: 1px;
+  height: 24px;
+  background: #dcdfe3;
+}
+
+/* Inventory */
+.shopify-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 600px) {
+  .shopify-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.shopify-checkbox-row {
+  display: flex;
+  align-items: center;
+  margin-top: 6px;
+}
+.shopify-custom-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  color: #202223;
+  user-select: none;
+}
+.shopify-custom-checkbox input {
+  width: 16px;
+  height: 16px;
+  accent-color: #7A1C2E;
+  cursor: pointer;
+}
+
+.shopify-stock-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f9fafb;
+  border: 1px solid #e1e3e5;
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin-top: 14px;
+}
+.stock-summary-left {
+  display: flex;
+  align-items: center;
+}
+.stock-label {
+  font-size: 12px;
+  color: #6d7175;
+}
+.stock-count {
+  font-size: 13px;
+  color: #202223;
+  font-weight: 700;
+  margin-left: 6px;
+}
+.stock-status-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 12px;
+}
+.stock-status-pill.in-stock {
+  background: #e4f7eb;
+  color: #108043;
+}
+.stock-status-pill.out-of-stock {
+  background: #fde8e8;
+  color: #bc1c1c;
+}
+
+/* Variants */
+.shopify-flex-between {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.shopify-btn-add-variant {
+  background: #ffffff;
+  border: 1px solid #babfc3;
+  color: #7A1C2E;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+.shopify-btn-add-variant:hover {
+  background: #fdf5f6;
+  border-color: #7A1C2E;
+}
+
+.shopify-variants-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.shopify-variant-item {
+  border: 1px solid #e1e3e5;
+  border-radius: 8px;
+  padding: 14px;
+  background: #ffffff;
+}
+.variant-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #f1f2f4;
+}
+.variant-item-title {
+  display: flex;
+  align-items: center;
+}
+.variant-number {
+  font-size: 11px;
+  font-weight: 700;
+  color: #7A1C2E;
+  background: #fdf5f6;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-right: 6px;
+}
+.variant-name {
+  font-size: 13px;
+  color: #202223;
+}
+.shopify-variant-remove {
+  background: transparent;
+  border: none;
+  color: #d82c0d;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transition: background 0.15s ease;
+}
+.shopify-variant-remove:hover {
+  background: #fee;
+}
+.variant-required-pill {
+  font-size: 10px;
+  color: #6d7175;
+  background: #f1f2f4;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.shopify-variant-fields {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr 2fr;
+  gap: 10px;
+  align-items: flex-end;
+}
+@media (max-width: 800px) {
+  .shopify-variant-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 480px) {
+  .shopify-variant-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+.variant-img-uploader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.variant-img-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid #e1e3e5;
+  flex-shrink: 0;
+  background: #f6f6f7;
+}
+.variant-img-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.variant-img-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.variant-url-input {
+  padding: 6px 8px !important;
+  font-size: 12px !important;
+}
+.shopify-btn-mini-upload {
+  display: inline-flex;
+  align-items: center;
+  background: #f1f2f4;
+  border: 1px solid #dcdfe3;
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #303030;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+.shopify-btn-mini-upload:hover {
+  background: #e4e5e7;
+  border-color: #c9cccf;
+}
+
+/* Right Column: Status & Organization */
+.shopify-status-hint {
+  font-size: 12px;
+  color: #6d7175;
+  margin: 6px 0 0;
+  line-height: 1.4;
+}
+
+.shopify-tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.shopify-tag-pill {
+  background: #f1f2f4;
+  border: 1px solid #dcdfe3;
+  border-radius: 12px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #303030;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tag-remove-x {
+  background: transparent;
+  border: none;
+  color: #6d7175;
+  cursor: pointer;
+  font-size: 10px;
+  padding: 0;
+  line-height: 1;
+}
+.tag-remove-x:hover {
+  color: #d82c0d;
+}
+
+.shopify-suggested-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed #e1e3e5;
+}
+.suggested-label {
+  font-size: 11px;
+  color: #8c9196;
+  font-weight: 600;
+}
+.suggested-tag-btn {
+  background: transparent;
+  border: 1px dashed #c9cccf;
+  border-radius: 12px;
+  padding: 2px 8px;
+  font-size: 11px;
+  color: #5c5f62;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.suggested-tag-btn:hover {
+  border-color: #7A1C2E;
+  color: #7A1C2E;
+  background: #fdf5f6;
+}
+
+/* Bottom Bar */
+.shopify-bottom-bar {
+  background: #ffffff;
+  border-top: 1px solid #e1e3e5;
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* Responsive Stacking */
+@media (max-width: 900px) {
+  .shopify-grid-layout {
+    grid-template-columns: 1fr;
+  }
 }
 `;

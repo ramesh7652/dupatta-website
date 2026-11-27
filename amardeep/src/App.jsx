@@ -672,10 +672,10 @@ export default function App() {
       const p = (window.location.pathname || "").replace(/\/$/, "");
       if (p.startsWith("/admin")) {
         const suffix = p.replace(/^\/admin\/?/, "").toLowerCase();
-        if (suffix === "products" || suffix === "stock" || suffix === "catalog") return "products";
-        if (suffix === "orders" || suffix === "inquiries") return "orders";
-        if (suffix === "customers" || suffix === "buyers") return "customers";
-        if (suffix === "settings" || suffix === "security") return "settings";
+        if (suffix.startsWith("products") || suffix.startsWith("stock") || suffix.startsWith("catalog") || suffix.startsWith("add-product")) return "products";
+        if (suffix.startsWith("orders") || suffix.startsWith("inquiries")) return "orders";
+        if (suffix.startsWith("customers") || suffix.startsWith("buyers")) return "customers";
+        if (suffix.startsWith("settings") || suffix.startsWith("security")) return "settings";
       }
     } catch { }
     return "overview";
@@ -872,13 +872,13 @@ export default function App() {
 
       const tabSuffix = cleanPath.replace(/^\/admin\/?/, "").toLowerCase();
       let targetTab = "overview";
-      if (tabSuffix === "products" || tabSuffix === "stock" || tabSuffix === "catalog") {
+      if (tabSuffix.startsWith("products") || tabSuffix.startsWith("stock") || tabSuffix.startsWith("catalog") || tabSuffix.startsWith("add-product")) {
         targetTab = "products";
-      } else if (tabSuffix === "orders" || tabSuffix === "inquiries") {
+      } else if (tabSuffix.startsWith("orders") || tabSuffix.startsWith("inquiries")) {
         targetTab = "orders";
-      } else if (tabSuffix === "customers" || tabSuffix === "buyers" || tabSuffix === "users") {
+      } else if (tabSuffix.startsWith("customers") || tabSuffix.startsWith("buyers") || tabSuffix.startsWith("users")) {
         targetTab = "customers";
-      } else if (tabSuffix === "settings" || tabSuffix === "security") {
+      } else if (tabSuffix.startsWith("settings") || tabSuffix.startsWith("security")) {
         targetTab = "settings";
       }
       setAdminTab(targetTab);
@@ -1640,8 +1640,17 @@ export default function App() {
         }}
         initialProducts={INITIAL_PRODUCTS}
         initialTab={adminTab}
+        navigate={navigate}
         onTabChange={(tab) => {
           setAdminTab(tab);
+          const currentPath = (window.location.pathname || "").replace(/\/$/, "");
+          if (
+            currentPath === "/admin/products/new" ||
+            currentPath === "/admin/products/add" ||
+            currentPath.startsWith("/admin/products/edit")
+          ) {
+            return;
+          }
           if (tab === "overview") {
             navigate("/admin");
           } else {
