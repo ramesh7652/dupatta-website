@@ -3,6 +3,7 @@ import AdminDashboard from "./AdminDashboard.jsx";
 import AuthModal from "./AuthModal.jsx";
 import ProductPage from "./ProductPage.jsx";
 import BuyerView from "./BuyerView.jsx";
+import CustomerOrders from "./CustomerOrders.jsx";
 import {
   IconSearch,
   IconBag,
@@ -466,12 +467,30 @@ const ETHNIC_MEDALLIONS = [
     image: "/images/chiffon-gotapatti.jpg",
   },
   {
+    id: "najmin",
+    name: "NAJMIN CHIFFON",
+    fabric: "Najmin",
+    path: "/collection/najmin",
+    title: "Najmin & Chiffon Dupattas",
+    description: "Lightweight sheer chiffon dupattas with delicate sequence, moti, and scalloped lace borders.",
+    image: "/images/1.jpeg",
+  },
+  {
+    id: "chinon",
+    name: "CHINON SILK",
+    fabric: "Chinon",
+    path: "/collection/chinon",
+    title: "Chinon Silk Dupattas",
+    description: "Designer fluid Chinon silk dupattas with delicate sequence, moti, and scalloped lace borders.",
+    image: "/images/8.jpeg",
+  },
+  {
     id: "cotton",
-    name: "COTTON PRINTS",
+    name: "PURE COTTON & MULMUL",
     fabric: "Cotton",
     path: "/collection/cotton",
-    title: "Pure Cotton Print Dupattas",
-    description: "Breathable pure cotton & mulmul drapes with traditional hand block print borders.",
+    title: "Pure Cotton & Mulmul Dupattas",
+    description: "Breathable pure mulmul cottons & handcrafted block-print drapes for daily and festive elegance.",
     image: "/images/cotton-blockprint.jpg",
   },
   {
@@ -500,6 +519,51 @@ const ETHNIC_MEDALLIONS = [
     title: "Traditional Amritsari Phulkari",
     description: "Heavy Punjabi heritage Bagh phulkari needlework with geometric silk floss thread embroidery.",
     image: "/images/phulkari-red.jpg",
+  },
+  {
+    id: "sequence",
+    name: "SEQUENCE & STONE",
+    craft: "Sequence",
+    path: "/collection/sequence",
+    title: "Sequence & Stone Work Dupattas",
+    description: "Glittering Surat sequence embroidery, delicate moti touches, and shimmering stone borders for celebratory glamour.",
+    image: "/images/1.jpeg",
+  },
+  {
+    id: "gota",
+    name: "GOTA PATTI & ARCO",
+    craft: "Gota",
+    path: "/collection/gota",
+    title: "Gota Patti & Arco Dupattas",
+    description: "Traditional Rajasthan & Surat gota patti ribbon borders, scalloped arco edging, and gold foil motifs.",
+    image: "/images/chiffon-gotapatti.jpg",
+  },
+  {
+    id: "zari",
+    name: "ZARI BUTTA & FLORAL",
+    craft: "Zari",
+    path: "/collection/zari",
+    title: "Zari Butta & Floral Dupattas",
+    description: "Royal gold and silver metallic zari butta embroidery, floral vines, and traditional weaving craftsmanship.",
+    image: "/images/banarasi-silk.jpg",
+  },
+  {
+    id: "bandhani-craft",
+    name: "BANDHINI & OMBRE",
+    craft: "Bandhani",
+    path: "/collection/bandhani-ombre",
+    title: "Bandhini & Ombre Dupattas",
+    description: "Artisanal tie-dye resist patterns, vibrant dual-tone ombre shading, and ethnic Rajasthani drapes.",
+    image: "/images/bandhani-mustard.jpg",
+  },
+  {
+    id: "kalamkari",
+    name: "KALAMKARI & HAND-BLOCK",
+    craft: "Kalamkari",
+    path: "/collection/kalamkari",
+    title: "Kalamkari & Hand-Block Dupattas",
+    description: "Heritage artisan block prints, floral motifs, and earthy handcrafted detailing on breathable drapes.",
+    image: "/images/cotton-blockprint.jpg",
   },
 ];
 
@@ -662,11 +726,41 @@ export default function App() {
     try {
       const p = (window.location.pathname || "").replace(/\/$/, "");
       if (p === "/admin" || p.startsWith("/admin/")) return "admin";
+      if (p === "/orders" || p === "/my-orders") return "orders";
+      if (p === "/buyer") return "buyer";
       if (p.startsWith("/product/")) return "product";
-      if (p.startsWith("/collection/") || p === "/sale") return "collection";
+      if (
+        p.startsWith("/collection/") ||
+        p.startsWith("/fabric/") ||
+        p.startsWith("/material/") ||
+        p.startsWith("/craft/") ||
+        p.startsWith("/style/") ||
+        p === "/sale"
+      )
+        return "collection";
     } catch { }
     return "store";
   });
+  const [orders, setOrders] = useState(() => {
+    try {
+      const stored = localStorage.getItem("adh_orders");
+      if (stored) return JSON.parse(stored);
+    } catch (e) { }
+    return [];
+  });
+
+  // Sync orders whenever view changes or storage updates
+  useEffect(() => {
+    const syncOrders = () => {
+      try {
+        const stored = localStorage.getItem("adh_orders");
+        if (stored) setOrders(JSON.parse(stored));
+      } catch (e) { }
+    };
+    syncOrders();
+    window.addEventListener("storage", syncOrders);
+    return () => window.removeEventListener("storage", syncOrders);
+  }, [view]);
   const [adminTab, setAdminTab] = useState(() => {
     try {
       const p = (window.location.pathname || "").replace(/\/$/, "");
@@ -680,7 +774,34 @@ export default function App() {
     } catch { }
     return "overview";
   });
-  const [activeCollectionId, setActiveCollectionId] = useState(null);
+  const [activeCollectionId, setActiveCollectionId] = useState(() => {
+    try {
+      const p = (window.location.pathname || "").replace(/\/$/, "");
+      if (p === "/sale") return "sale";
+      if (p.startsWith("/collection/")) {
+        const s = p.replace("/collection/", "").toLowerCase();
+        return s === "najmin" ? "chiffon" : s;
+      }
+      if (p.startsWith("/fabric/") || p.startsWith("/material/")) {
+        const s = p.replace(/^\/(fabric|material)\//, "").toLowerCase();
+        if (s === "najmin" || s === "chiffon") return "chiffon";
+        if (s === "chinon") return "chinon";
+        if (s === "cotton" || s === "mulmul") return "cotton";
+        if (s === "kota" || s === "kota-doria") return "kota";
+        return s;
+      }
+      if (p.startsWith("/craft/") || p.startsWith("/style/")) {
+        const s = p.replace(/^\/(craft|style)\//, "").toLowerCase();
+        if (s.includes("sequence") || s.includes("stone")) return "sequence";
+        if (s.includes("gota") || s.includes("arco")) return "gota";
+        if (s.includes("zari") || s.includes("butta")) return "zari";
+        if (s.includes("bandhani") || s.includes("bandhini") || s.includes("ombre")) return "bandhani-craft";
+        if (s.includes("kalamkari") || s.includes("block")) return "kalamkari";
+        return s;
+      }
+    } catch { }
+    return null;
+  });
   const [products, setProducts] = useState(getStoredProducts);
   const [shopInfo, setShopInfo] = useState(getStoredShopInfo);
   const [selectedProduct, setSelectedProduct] = useState(null);
@@ -803,54 +924,39 @@ export default function App() {
       }
     } else if (cleanPath.startsWith("/fabric/") || cleanPath.startsWith("/material/")) {
       const slug = cleanPath.replace(/^\/(fabric|material)\//, "").toLowerCase();
-      setView("store");
-      setActiveCollectionId(null);
-      setSelectedProduct(null);
-      setAuthOpen(false);
       setOpen(false);
       setMenuOpen(false);
       resetAllFilters();
-      if (slug === "najmin" || slug === "chiffon") {
-        setCat("Najmin");
-      } else if (slug === "chinon") {
-        setCat("Chinon");
-      } else if (slug === "cotton" || slug === "mulmul") {
-        setCat("Cotton");
-      } else if (slug === "kota" || slug === "kota-doria") {
-        setStyleFilter("Kota");
-      }
-      const shopEl = document.getElementById("shop");
-      if (shopEl) {
-        shopEl.scrollIntoView({ behavior: "smooth" });
-      } else {
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }
+      let targetCollection = "chiffon";
+      if (slug === "najmin" || slug === "chiffon") targetCollection = "chiffon";
+      else if (slug === "chinon") targetCollection = "chinon";
+      else if (slug === "cotton" || slug === "mulmul") targetCollection = "cotton";
+      else if (slug === "kota" || slug === "kota-doria") targetCollection = "kota";
+      else targetCollection = slug;
+
+      setView("collection");
+      setActiveCollectionId(targetCollection);
+      setSelectedProduct(null);
+      setAuthOpen(false);
+      window.scrollTo(0, 0);
     } else if (cleanPath.startsWith("/craft/") || cleanPath.startsWith("/style/")) {
       const slug = cleanPath.replace(/^\/(craft|style)\//, "").toLowerCase();
-      setView("store");
-      setActiveCollectionId(null);
-      setSelectedProduct(null);
-      setAuthOpen(false);
       setOpen(false);
       setMenuOpen(false);
       resetAllFilters();
-      if (slug.includes("sequence")) {
-        setStyleFilter("Sequence");
-      } else if (slug.includes("gota")) {
-        setStyleFilter("Gota");
-      } else if (slug.includes("zari")) {
-        setStyleFilter("Zari");
-      } else if (slug.includes("bandhani") || slug.includes("bandhini")) {
-        setStyleFilter("Bandhani");
-      } else if (slug.includes("kalamkari")) {
-        setStyleFilter("Kalamkari");
-      }
-      const shopEl = document.getElementById("shop");
-      if (shopEl) {
-        shopEl.scrollIntoView({ behavior: "smooth" });
-      } else {
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }
+      let targetCollection = "sequence";
+      if (slug.includes("sequence") || slug.includes("stone")) targetCollection = "sequence";
+      else if (slug.includes("gota") || slug.includes("arco")) targetCollection = "gota";
+      else if (slug.includes("zari") || slug.includes("butta")) targetCollection = "zari";
+      else if (slug.includes("bandhani") || slug.includes("bandhini") || slug.includes("ombre")) targetCollection = "bandhani-craft";
+      else if (slug.includes("kalamkari") || slug.includes("block")) targetCollection = "kalamkari";
+      else targetCollection = slug;
+
+      setView("collection");
+      setActiveCollectionId(targetCollection);
+      setSelectedProduct(null);
+      setAuthOpen(false);
+      window.scrollTo(0, 0);
     } else if (cleanPath === "/menu" || cleanPath === "/collections" || cleanPath === "/catalog") {
       setView("store");
       setActiveCollectionId(null);
@@ -886,6 +992,11 @@ export default function App() {
       setAuthOpen(false);
       setOpen(false);
       setMenuOpen(false);
+    } else if (cleanPath === "/orders" || cleanPath === "/my-orders") {
+      setOpen(false);
+      setMenuOpen(false);
+      setView("orders");
+      setAuthOpen(false);
     } else if (cleanPath === "/buyer") {
       setOpen(false);
       setMenuOpen(false);
@@ -920,7 +1031,9 @@ export default function App() {
     } else if (cleanPath.startsWith("/collection/")) {
       setOpen(false);
       setMenuOpen(false);
-      const slug = cleanPath.replace("/collection/", "");
+      resetAllFilters();
+      let slug = cleanPath.replace("/collection/", "").toLowerCase();
+      if (slug === "najmin") slug = "chiffon";
       setView("collection");
       setActiveCollectionId(slug);
       setSelectedProduct(null);
@@ -1137,6 +1250,31 @@ export default function App() {
         if (sortBy === "featured") {
           list.sort((a, b) => (1 - b.price / b.mrp) - (1 - a.price / a.mrp));
         }
+      } else if (activeCol.id === "chiffon" || activeCol.id === "najmin") {
+        list = list.filter(
+          (p) =>
+            p.cat.toLowerCase() === "najmin" ||
+            p.cat.toLowerCase() === "chiffon" ||
+            (p.fabric && (p.fabric.toLowerCase().includes("najmin") || p.fabric.toLowerCase().includes("chiffon")))
+        );
+      } else if (activeCol.id === "chinon") {
+        list = list.filter(
+          (p) =>
+            p.cat.toLowerCase() === "chinon" ||
+            (p.fabric && p.fabric.toLowerCase().includes("chinon"))
+        );
+      } else if (activeCol.id === "cotton") {
+        list = list.filter(
+          (p) =>
+            p.cat.toLowerCase() === "cotton" ||
+            (p.fabric && (p.fabric.toLowerCase().includes("cotton") || p.fabric.toLowerCase().includes("mulmul")))
+        );
+      } else if (activeCol.id === "kota") {
+        list = list.filter(
+          (p) =>
+            p.cat.toLowerCase() === "kota" ||
+            (p.fabric && p.fabric.toLowerCase().includes("kota"))
+        );
       } else if (activeCol.fabric) {
         list = list.filter(
           (p) =>
@@ -1151,6 +1289,27 @@ export default function App() {
             p.name.toLowerCase().includes("stone") ||
             p.name.toLowerCase().includes("gota")
         );
+      } else if (activeCol.craft) {
+        list = list.filter((p) => {
+          const text = (p.name + " " + (p.description || "") + " " + (p.fabric || "") + " " + (p.color || "")).toLowerCase();
+          const target = activeCol.craft.toLowerCase();
+          if (target === "sequence") {
+            return text.includes("sequence") || text.includes("stone") || text.includes("shimmer") || text.includes("jhallar") || text.includes("strips");
+          }
+          if (target === "gota") {
+            return text.includes("gota") || text.includes("arco") || text.includes("patti") || text.includes("lace");
+          }
+          if (target === "zari") {
+            return text.includes("zari") || text.includes("banarasi") || text.includes("gold") || text.includes("butta") || text.includes("golden");
+          }
+          if (target === "bandhani") {
+            return text.includes("bandhani") || text.includes("bandhini") || text.includes("tie") || text.includes("ombre") || p.cat.toLowerCase() === "bandhani";
+          }
+          if (target === "kalamkari") {
+            return text.includes("kalamkari") || text.includes("block") || text.includes("print") || text.includes("floral") || p.cat.toLowerCase() === "cotton";
+          }
+          return text.includes(target);
+        });
       }
     }
 
@@ -1525,7 +1684,9 @@ export default function App() {
         }),
         customerName: currentUser ? currentUser.name : "Website Guest Buyer",
         customerPhone: currentUser?.phone || shopInfo.whatsapp,
+        customerEmail: currentUser?.email || "",
         businessName: currentUser?.businessName || "Retail Inquiry",
+        userId: currentUser ? currentUser.id : null,
         items: lines.map((l) => ({
           id: l.id,
           code: l.code,
@@ -1534,14 +1695,20 @@ export default function App() {
           price: l.price,
           fabric: l.fabric,
           cut: l.cut,
+          image: l.image || (l.images && l.images[0]) || "/images/1.jpeg",
         })),
         totalItems: count,
         totalAmount: total,
-        status: "New",
+        payment: "COD / Pending Verification",
+        status: "Placed",
+        courier: "",
+        trackingId: "",
+        expected: "",
         notes: "Inquiry generated from online Bag",
       };
       const updated = [newOrder, ...existing];
       localStorage.setItem("adh_orders", JSON.stringify(updated));
+      setOrders(updated);
     } catch (e) { }
   };
 
@@ -1555,24 +1722,420 @@ export default function App() {
     <>
       {open && <div className="scrim" onClick={closeBag} />}
       <aside className={open ? "drawer open" : "drawer"} aria-hidden={!open}>
-        <div className="dhead">
-          <h2>Your Dupatta Bag</h2>
-          <button onClick={closeBag} aria-label="Close bag">
-            <IconClose size={18} />
-          </button>
+        <style>{`
+          .drawer {
+            position: fixed;
+            top: 0;
+            right: 0;
+            height: 100vh;
+            width: min(440px, 100%);
+            background: #FFFFFF;
+            z-index: 99999;
+            padding: 0;
+            transform: translateX(100%);
+            transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            box-shadow: -10px 0 40px rgba(0, 0, 0, 0.22);
+            font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+          }
+          .drawer.open {
+            transform: translateX(0);
+          }
+          .scrim {
+            position: fixed;
+            inset: 0;
+            background: rgba(20, 15, 15, 0.65);
+            backdrop-filter: blur(4px);
+            z-index: 99998;
+            animation: scrimFade 0.2s ease-out;
+          }
+          @keyframes scrimFade {
+            from { opacity: 0; }
+            to { opacity: 1; }
+          }
+          .drawer-header-luxury {
+            padding: 20px 24px 16px;
+            background: #FAF8F5;
+            border-bottom: 1px solid #EAE5DE;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            position: relative;
+          }
+          .dhead-top-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+          }
+          .dhead-brand-tag {
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            color: #C8963E;
+            text-transform: uppercase;
+          }
+          .dhead-title-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 4px;
+          }
+          .dhead-title {
+            font-family: 'Cormorant Garamond', Georgia, serif;
+            font-size: 26px;
+            font-weight: 600;
+            color: #7A1C2E;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            letter-spacing: 0.3px;
+          }
+          .dhead-count-badge {
+            font-family: 'Montserrat', sans-serif;
+            font-size: 11px;
+            font-weight: 700;
+            background: #FDF4E6;
+            color: #7A1C2E;
+            border: 1px solid #F6D8A8;
+            padding: 2px 8px;
+            border-radius: 12px;
+          }
+          .dhead-close-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            border: 1px solid #E2E8F0;
+            background: #FFFFFF;
+            color: #64748B;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+          }
+          .dhead-close-btn:hover {
+            background: #7A1C2E;
+            color: #FFFFFF;
+            border-color: #7A1C2E;
+            transform: rotate(90deg);
+          }
+          .dhead-ribbon {
+            background: #F8F5EE;
+            border-bottom: 1px solid #EAE5DE;
+            padding: 8px 24px;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: #64748B;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+          }
+          .dhead-ribbon b {
+            color: #7A1C2E;
+          }
+
+          /* Empty State */
+          .bag-empty-luxury {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 40px 28px;
+          }
+          .bag-empty-ring {
+            width: 88px;
+            height: 88px;
+            border-radius: 50%;
+            background: #FDF4E6;
+            border: 2px dashed #C8963E;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 22px;
+            position: relative;
+            animation: pulseRing 3s infinite;
+          }
+          @keyframes pulseRing {
+            0% { box-shadow: 0 0 0 0 rgba(200, 150, 62, 0.25); }
+            70% { box-shadow: 0 0 0 14px rgba(200, 150, 62, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(200, 150, 62, 0); }
+          }
+          .bag-empty-h3 {
+            font-family: 'Cormorant Garamond', Georgia, serif;
+            font-size: 28px;
+            font-weight: 600;
+            color: #1C1917;
+            margin: 0 0 10px;
+          }
+          .bag-empty-copy {
+            font-size: 13.5px;
+            line-height: 1.6;
+            color: #64748B;
+            max-width: 320px;
+            margin: 0 0 24px;
+          }
+          .bag-empty-perks {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            width: 100%;
+            max-width: 310px;
+            margin-bottom: 28px;
+          }
+          .bag-empty-perk-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: #FAF8F5;
+            border: 1px solid #EAE5DE;
+            border-radius: 8px;
+            padding: 8px 14px;
+            font-size: 12px;
+            color: #475569;
+            font-weight: 500;
+            text-align: left;
+          }
+          .bag-empty-cta-btn {
+            background: #7A1C2E;
+            color: #FFFFFF;
+            border: none;
+            border-radius: 24px;
+            padding: 14px 32px;
+            font-size: 12.5px;
+            font-weight: 700;
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(122, 28, 46, 0.25);
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+          }
+          .bag-empty-cta-btn:hover {
+            background: #581320;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 18px rgba(122, 28, 46, 0.35);
+          }
+
+          /* Active Items List */
+          .bag-content-scrollable {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px 24px;
+          }
+          .bag-item-card {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 14px 0;
+            border-bottom: 1px solid #F1F5F9;
+          }
+          .bag-item-img {
+            width: 64px;
+            height: 80px;
+            border-radius: 6px;
+            object-fit: cover;
+            border: 1px solid #E2E8F0;
+            background: #F8FAFC;
+            flex-shrink: 0;
+          }
+          .bag-item-info {
+            flex: 1;
+            min-width: 0;
+          }
+          .bag-item-top {
+            display: flex;
+            align-items: baseline;
+            gap: 6px;
+          }
+          .bag-item-code {
+            font-size: 11px;
+            font-weight: 700;
+            color: #C8963E;
+          }
+          .bag-item-title {
+            font-size: 13.5px;
+            font-weight: 600;
+            color: #1C1917;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          }
+          .bag-item-sub {
+            font-size: 12px;
+            color: #64748B;
+            margin: 2px 0 6px;
+          }
+          .bag-item-price {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #7A1C2E;
+          }
+          .bag-item-stepper {
+            display: inline-flex;
+            align-items: center;
+            border: 1px solid #CBD5E1;
+            border-radius: 6px;
+            overflow: hidden;
+            background: #FFFFFF;
+          }
+          .bag-stepper-btn {
+            background: #F8FAFC;
+            border: none;
+            width: 28px;
+            height: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 700;
+            color: #1E293B;
+            transition: background 0.15s;
+          }
+          .bag-stepper-btn:hover {
+            background: #E2E8F0;
+          }
+          .bag-stepper-val {
+            min-width: 26px;
+            text-align: center;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #1E293B;
+          }
+          .bag-item-remove-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            color: #94A3B8;
+            padding: 4px;
+            margin-left: 6px;
+            transition: color 0.15s;
+          }
+          .bag-item-remove-btn:hover {
+            color: #DC2626;
+          }
+
+          /* Bottom Checkout Drawer Card */
+          .bag-drawer-bottom {
+            background: #FAF8F5;
+            border-top: 1px solid #EAE5DE;
+            padding: 18px 24px;
+          }
+          .bag-calc-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            color: #64748B;
+            margin-bottom: 6px;
+          }
+          .bag-calc-row.total-row {
+            font-size: 15px;
+            font-weight: 700;
+            color: #1C1917;
+            border-top: 1px dashed #CBD5E1;
+            padding-top: 10px;
+            margin-top: 8px;
+            margin-bottom: 14px;
+          }
+          .bag-calc-row.total-row b {
+            color: #7A1C2E;
+            font-size: 18px;
+          }
+          .bag-whatsapp-checkout-btn {
+            width: 100%;
+            background: #25D366;
+            color: #FFFFFF;
+            border: none;
+            border-radius: 8px;
+            padding: 14px;
+            font-size: 13.5px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            text-decoration: none;
+            cursor: pointer;
+            transition: background 0.2s ease, transform 0.15s ease;
+            box-shadow: 0 4px 14px rgba(37, 211, 102, 0.25);
+          }
+          .bag-whatsapp-checkout-btn:hover {
+            background: #1EBE5B;
+            transform: translateY(-1px);
+          }
+          .bag-secondary-link {
+            display: block;
+            text-align: center;
+            font-size: 12px;
+            font-weight: 600;
+            color: #64748B;
+            margin-top: 10px;
+            cursor: pointer;
+            text-decoration: underline;
+          }
+          .bag-secondary-link:hover {
+            color: #7A1C2E;
+          }
+        `}</style>
+
+        {/* Drawer Header */}
+        <div className="drawer-header-luxury">
+          <div className="dhead-top-row">
+            <span className="dhead-brand-tag">AMARDEEP · SURAT TEXTILE ATELIER</span>
+            <button className="dhead-close-btn" onClick={closeBag} aria-label="Close bag">
+              <IconClose size={16} />
+            </button>
+          </div>
+          <div className="dhead-title-row">
+            <h2 className="dhead-title">
+              <span>Your Dupatta Bag</span>
+              <span className="dhead-count-badge">{count} {count === 1 ? "Item" : "Items"}</span>
+            </h2>
+          </div>
         </div>
+
+        {/* Top Ribbon */}
+        <div className="dhead-ribbon">
+          <IconTruck size={14} color="#C8963E" />
+          <span>Surat Dispatch: <b>Free Delivery across India on orders</b></span>
+        </div>
+
+        {/* Drawer Body */}
         {lines.length === 0 ? (
-          <div className="bag-empty-state">
-            <div className="bag-empty-icon-wrap">
-              <IconBag size={38} color="#C5A059" strokeWidth={1.5} />
+          <div className="bag-empty-luxury">
+            <div className="bag-empty-ring">
+              <IconBag size={40} color="#C8963E" strokeWidth={1.5} />
             </div>
-            <h3 className="bag-empty-title">Your Bag is Empty</h3>
-            <p className="bag-empty-sub">
-              Your dupatta bag has no items yet. Explore our handcrafted Surat heritage weaves and add your favorites to place a boutique or wholesale order.
+            <h3 className="bag-empty-h3">Your Dupatta Bag is Empty</h3>
+            <p className="bag-empty-copy">
+              Explore our handcrafted Surat weaves — pure mulmul cottons, Najmin sequence drapes, and bridal tissue dupattas.
             </p>
+
+            <div className="bag-empty-perks">
+              <div className="bag-empty-perk-item">
+                <IconCheck size={14} color="#059669" />
+                <span>Direct Surat Mill Wholesale Catalog Rates</span>
+              </div>
+              <div className="bag-empty-perk-item">
+                <IconCheck size={14} color="#059669" />
+                <span>Free Express Dispatch Across India</span>
+              </div>
+              <div className="bag-empty-perk-item">
+                <IconCheck size={14} color="#059669" />
+                <span>Real-Time WhatsApp Order Confirmation</span>
+              </div>
+            </div>
+
             <button
               type="button"
-              className="bag-empty-cta"
+              className="bag-empty-cta-btn"
               onClick={() => {
                 closeBag();
                 if (view !== "store") {
@@ -1585,41 +2148,96 @@ export default function App() {
                 }
               }}
             >
-              Browse Dupattas Now
+              <span>Explore Dupattas Now</span>
+              <span>→</span>
             </button>
           </div>
         ) : (
           <>
-            <div className="bag-items-list" style={{ flex: 1, overflowY: "auto" }}>
+            <div className="bag-content-scrollable">
               {lines.map((l) => (
-                <div key={l.id} className="line">
-                  <img src={l.image} alt={l.name} className="mini-img" />
-                  <div className="info">
-                    <span className="mini-code">[{l.code}]</span>
-                    <span className="mini-name">{l.name}</span>
-                    <small>
-                      {l.cut} · {inr(l.price)} each
-                    </small>
+                <div key={l.id} className="bag-item-card">
+                  <img
+                    src={l.image || "/images/1.jpeg"}
+                    alt={l.name}
+                    className="bag-item-img"
+                    onError={(e) => {
+                      e.target.onerror = null;
+                      e.target.src = "/images/1.jpeg";
+                    }}
+                  />
+                  <div className="bag-item-info">
+                    <div className="bag-item-top">
+                      <span className="bag-item-code">[{l.code}]</span>
+                      <span className="bag-item-title">{l.name}</span>
+                    </div>
+                    <div className="bag-item-sub">
+                      {l.cut} · {l.fabric}
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                      <span className="bag-item-price">{inr(l.price)} each</span>
+                      <div className="bag-item-stepper">
+                        <button
+                          type="button"
+                          className="bag-stepper-btn"
+                          onClick={() => change(l.id, -1)}
+                          aria-label="Decrease quantity"
+                        >
+                          −
+                        </button>
+                        <span className="bag-stepper-val">{l.qty}</span>
+                        <button
+                          type="button"
+                          className="bag-stepper-btn"
+                          onClick={() => change(l.id, 1)}
+                          aria-label="Increase quantity"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                  <div className="qty">
-                    <button onClick={() => change(l.id, -1)} aria-label="Decrease">
-                      −
-                    </button>
-                    <span>{l.qty}</span>
-                    <button onClick={() => change(l.id, 1)} aria-label="Increase">
-                      +
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    className="bag-item-remove-btn"
+                    onClick={() => change(l.id, -l.qty)}
+                    title="Remove item"
+                  >
+                    <IconClose size={15} />
+                  </button>
                 </div>
               ))}
             </div>
-            <div className="total">
-              <span>Total Value</span>
-              <b>{inr(total)}</b>
+
+            <div className="bag-drawer-bottom">
+              <div className="bag-calc-row">
+                <span>Items ({count}):</span>
+                <span>{inr(total)}</span>
+              </div>
+              <div className="bag-calc-row">
+                <span>Express Courier Dispatch:</span>
+                <span style={{ color: "#059669", fontWeight: 700 }}>FREE</span>
+              </div>
+              <div className="bag-calc-row total-row">
+                <span>Total Amount:</span>
+                <b>{inr(total)}</b>
+              </div>
+
+              <a
+                className="bag-whatsapp-checkout-btn"
+                href={orderLink()}
+                onClick={recordBagOrder}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <IconWhatsApp size={18} color="#FFFFFF" />
+                <span>Order via WhatsApp ({count} items)</span>
+              </a>
+
+              <span className="bag-secondary-link" onClick={closeBag}>
+                Continue Browsing Catalog
+              </span>
             </div>
-            <a className="cta wide" href={orderLink()} onClick={recordBagOrder} target="_blank" rel="noreferrer">
-              Order on WhatsApp ({count} items)
-            </a>
           </>
         )}
       </aside>
@@ -1661,10 +2279,48 @@ export default function App() {
     );
   }
 
+  // If viewing dedicated Customer Orders & Tracking view
+  if (view === "orders") {
+    return (
+      <>
+        <style>{css}</style>
+        <CustomerOrders
+          currentUser={currentUser}
+          orders={orders}
+          shopInfo={shopInfo}
+          bagCount={count}
+          onOpenBag={openBag}
+          onBackToStore={() => {
+            setView("store");
+            navigate("/");
+          }}
+          onLogout={handleLogout}
+          onOpenAuth={openAuth}
+          onOpenAdmin={handleOpenAdmin}
+          inr={inr}
+        />
+
+        {/* Bag Drawer */}
+        {renderBagDrawer()}
+
+        {/* Auth Modal */}
+        <AuthModal
+          isOpen={authOpen}
+          onClose={closeAuth}
+          onLoginSuccess={handleLoginSuccess}
+          defaultMode={authMode}
+          prefillEmail={authPrefillEmail}
+          onModeChange={(newMode) => navigate(newMode === "register" ? "/register" : "/login", true)}
+        />
+      </>
+    );
+  }
+
   // If viewing dedicated wholesale Buyer view
   if (view === "buyer") {
     return (
       <>
+        <style>{css}</style>
         <BuyerView
           currentUser={currentUser}
           shopInfo={shopInfo}
@@ -1771,6 +2427,21 @@ export default function App() {
               <IconSearch size={16} color="#1C1917" />
               <span>SEARCH</span>
             </button>
+            {currentUser && currentUser.role !== "admin" && (
+              <button
+                type="button"
+                className={`editorial-nav-text-btn ${view === "orders" ? "active" : ""}`}
+                onClick={() => {
+                  setView("orders");
+                  navigate("/orders");
+                }}
+                style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+                title="Track My Orders"
+              >
+                <IconPackage size={16} color="#1C1917" />
+                <span>MY ORDERS</span>
+              </button>
+            )}
           </div>
 
           {/* Center: Amardeep Brand Logo */}
@@ -1868,6 +2539,24 @@ export default function App() {
                           <small>Registered Wholesale Firm</small>
                         </div>
                       </div>
+                    )}
+
+                    {currentUser.role !== "admin" && (
+                      <button
+                        type="button"
+                        className="dropdown-item"
+                        onClick={() => {
+                          setView("orders");
+                          navigate("/orders");
+                          setActiveNavDropdown(null);
+                        }}
+                      >
+                        <span className="dropdown-icon"><IconPackage size={18} color="#C8963E" /></span>
+                        <div className="dropdown-text">
+                          <b>My Orders</b>
+                          <small>Track live shipments & status</small>
+                        </div>
+                      </button>
                     )}
 
                     {currentUser.role === "admin" && (
@@ -2102,11 +2791,15 @@ export default function App() {
                     <div className="menu-accordion-list">
                       <button
                         type="button"
-                        className={`menu-accordion-subitem ${cat === "Najmin" ? "active" : ""}`}
+                        className={`menu-accordion-subitem ${view === "collection" && (activeCollectionId === "chiffon" || activeCollectionId === "najmin") ? "active" : ""}`}
                         onClick={(e) => {
                           e.preventDefault();
                           closeMenuDrawer();
-                          navigate("/fabric/najmin");
+                          resetAllFilters();
+                          setView("collection");
+                          setActiveCollectionId("chiffon");
+                          navigate("/collection/chiffon");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
                       >
                         <div className="menu-subitem-info">
@@ -2117,11 +2810,15 @@ export default function App() {
                       </button>
                       <button
                         type="button"
-                        className={`menu-accordion-subitem ${cat === "Chinon" ? "active" : ""}`}
+                        className={`menu-accordion-subitem ${view === "collection" && activeCollectionId === "chinon" ? "active" : ""}`}
                         onClick={(e) => {
                           e.preventDefault();
                           closeMenuDrawer();
-                          navigate("/fabric/chinon");
+                          resetAllFilters();
+                          setView("collection");
+                          setActiveCollectionId("chinon");
+                          navigate("/collection/chinon");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
                       >
                         <div className="menu-subitem-info">
@@ -2132,11 +2829,15 @@ export default function App() {
                       </button>
                       <button
                         type="button"
-                        className={`menu-accordion-subitem ${cat === "Cotton" ? "active" : ""}`}
+                        className={`menu-accordion-subitem ${view === "collection" && activeCollectionId === "cotton" ? "active" : ""}`}
                         onClick={(e) => {
                           e.preventDefault();
                           closeMenuDrawer();
-                          navigate("/fabric/cotton");
+                          resetAllFilters();
+                          setView("collection");
+                          setActiveCollectionId("cotton");
+                          navigate("/collection/cotton");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
                       >
                         <div className="menu-subitem-info">
@@ -2147,11 +2848,15 @@ export default function App() {
                       </button>
                       <button
                         type="button"
-                        className={`menu-accordion-subitem ${styleFilter === "Kota" ? "active" : ""}`}
+                        className={`menu-accordion-subitem ${view === "collection" && activeCollectionId === "kota" ? "active" : ""}`}
                         onClick={(e) => {
                           e.preventDefault();
                           closeMenuDrawer();
-                          navigate("/fabric/kota");
+                          resetAllFilters();
+                          setView("collection");
+                          setActiveCollectionId("kota");
+                          navigate("/collection/kota");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
                       >
                         <div className="menu-subitem-info">
@@ -2185,11 +2890,15 @@ export default function App() {
                     <div className="menu-accordion-list">
                       <button
                         type="button"
-                        className={`menu-accordion-subitem ${styleFilter === "Sequence" ? "active" : ""}`}
+                        className={`menu-accordion-subitem ${view === "collection" && activeCollectionId === "sequence" ? "active" : ""}`}
                         onClick={(e) => {
                           e.preventDefault();
                           closeMenuDrawer();
-                          navigate("/craft/sequence");
+                          resetAllFilters();
+                          setView("collection");
+                          setActiveCollectionId("sequence");
+                          navigate("/collection/sequence");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
                       >
                         <div className="menu-subitem-info">
@@ -2200,11 +2909,15 @@ export default function App() {
                       </button>
                       <button
                         type="button"
-                        className={`menu-accordion-subitem ${styleFilter === "Gota" ? "active" : ""}`}
+                        className={`menu-accordion-subitem ${view === "collection" && activeCollectionId === "gota" ? "active" : ""}`}
                         onClick={(e) => {
                           e.preventDefault();
                           closeMenuDrawer();
-                          navigate("/craft/gota");
+                          resetAllFilters();
+                          setView("collection");
+                          setActiveCollectionId("gota");
+                          navigate("/collection/gota");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
                       >
                         <div className="menu-subitem-info">
@@ -2215,11 +2928,15 @@ export default function App() {
                       </button>
                       <button
                         type="button"
-                        className={`menu-accordion-subitem ${styleFilter === "Zari" ? "active" : ""}`}
+                        className={`menu-accordion-subitem ${view === "collection" && activeCollectionId === "zari" ? "active" : ""}`}
                         onClick={(e) => {
                           e.preventDefault();
                           closeMenuDrawer();
-                          navigate("/craft/zari");
+                          resetAllFilters();
+                          setView("collection");
+                          setActiveCollectionId("zari");
+                          navigate("/collection/zari");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
                       >
                         <div className="menu-subitem-info">
@@ -2230,11 +2947,15 @@ export default function App() {
                       </button>
                       <button
                         type="button"
-                        className={`menu-accordion-subitem ${styleFilter === "Bandhani" ? "active" : ""}`}
+                        className={`menu-accordion-subitem ${view === "collection" && activeCollectionId === "bandhani-craft" ? "active" : ""}`}
                         onClick={(e) => {
                           e.preventDefault();
                           closeMenuDrawer();
-                          navigate("/craft/bandhani");
+                          resetAllFilters();
+                          setView("collection");
+                          setActiveCollectionId("bandhani-craft");
+                          navigate("/collection/bandhani-ombre");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
                       >
                         <div className="menu-subitem-info">
@@ -2245,11 +2966,15 @@ export default function App() {
                       </button>
                       <button
                         type="button"
-                        className={`menu-accordion-subitem ${styleFilter === "Kalamkari" ? "active" : ""}`}
+                        className={`menu-accordion-subitem ${view === "collection" && activeCollectionId === "kalamkari" ? "active" : ""}`}
                         onClick={(e) => {
                           e.preventDefault();
                           closeMenuDrawer();
-                          navigate("/craft/kalamkari");
+                          resetAllFilters();
+                          setView("collection");
+                          setActiveCollectionId("kalamkari");
+                          navigate("/collection/kalamkari");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
                       >
                         <div className="menu-subitem-info">
@@ -2306,6 +3031,21 @@ export default function App() {
             </div>
 
             <div className="menu-drawer-footer">
+              {currentUser && currentUser.role !== "admin" && (
+                <button
+                  type="button"
+                  className="menu-footer-link"
+                  style={{ marginBottom: "8px", background: "#FDF4E6", borderColor: "#F6D8A8" }}
+                  onClick={() => {
+                    closeMenuDrawer();
+                    setView("orders");
+                    navigate("/orders");
+                  }}
+                >
+                  <IconPackage size={16} color="#7A1C2E" />
+                  <span style={{ color: "#7A1C2E", fontWeight: 700 }}>My Orders & Tracking</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="menu-footer-link"

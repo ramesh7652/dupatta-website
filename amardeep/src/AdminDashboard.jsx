@@ -28,47 +28,63 @@ import {
 const INITIAL_ORDERS = [
   {
     id: "ORD-104921",
-    date: "23 Nov 2026, 11:30 AM",
+    date: "28 Nov 2026, 11:30 AM",
     customerName: "Pooja Sharma",
     customerPhone: "9876543210",
+    customerEmail: "pooja@example.com",
     businessName: "Pooja Boutique (Ahmedabad)",
+    userId: "user-1",
     items: [
-      { id: 1, code: "ADH-01", name: "Najmin Sequence Strips Dupatta", qty: 2, price: 479, fabric: "Najmin" },
-      { id: 6, code: "ADH-22", name: "Najmin Plain Arco Border Dupatta", qty: 1, price: 329, fabric: "Najmin" },
+      { id: 1, code: "ADH-01", name: "Najmin Sequence Strips Dupatta", qty: 2, price: 479, fabric: "Najmin", cut: "2.25m", image: "/images/1.jpeg" },
+      { id: 6, code: "ADH-22", name: "Najmin Plain Arco Border Dupatta", qty: 1, price: 329, fabric: "Najmin", cut: "2.25m", image: "/images/6.jpeg" },
     ],
     totalItems: 3,
     totalAmount: 1287,
-    status: "Payment Received", // New | Payment Received | Dispatched | Completed | Cancelled
-    notes: "Ship via VRL Transport to Ahmedabad",
+    payment: "Advance Paid / Bank Transfer",
+    status: "Shipped", // Placed | Packed | Shipped | Out for delivery | Delivered | Cancelled
+    courier: "Bluedart Express",
+    trackingId: "BLU-984210",
+    expected: "03 Dec 2026",
+    notes: "Ship via Bluedart Air Cargo to Ahmedabad",
   },
   {
     id: "ORD-104922",
-    date: "22 Nov 2026, 04:15 PM",
+    date: "26 Nov 2026, 04:15 PM",
     customerName: "Ramesh Patel",
     customerPhone: "9925183420",
+    customerEmail: "ramesh@example.com",
     businessName: "Shree Krishna Sarees (Surat)",
     items: [
-      { id: 8, code: "ADH-08", name: "Chinon 2-Side Lace Border Dupatta", qty: 6, price: 529, fabric: "Chinon Silk" },
-      { id: 7, code: "ADH-07", name: "Cotton 2-Side Lace Border Dupatta", qty: 4, price: 349, fabric: "Pure Cotton" },
+      { id: 8, code: "ADH-08", name: "Chinon 2-Side Lace Border Dupatta", qty: 6, price: 529, fabric: "Chinon Silk", cut: "2.25m", image: "/images/8.jpeg" },
+      { id: 7, code: "ADH-07", name: "Cotton 2-Side Lace Border Dupatta", qty: 4, price: 349, fabric: "Pure Cotton", cut: "2.25m", image: "/images/7.jpeg" },
     ],
     totalItems: 10,
     totalAmount: 4570,
-    status: "Dispatched",
-    notes: "LR No: VRL-SUR-98421",
+    payment: "COD / ₹500 Advance Verified",
+    status: "Out for delivery",
+    courier: "DTDC Courier",
+    trackingId: "DTC-771890",
+    expected: "30 Nov 2026",
+    notes: "LR No: DTC-SUR-98421",
   },
   {
     id: "ORD-104923",
-    date: "21 Nov 2026, 02:45 PM",
+    date: "24 Nov 2026, 02:45 PM",
     customerName: "Sunita Rao",
     customerPhone: "9820349811",
+    customerEmail: "sunita@example.com",
     businessName: "Meera Ethnic Studio (Mumbai)",
     items: [
-      { id: 2, code: "ADH-02", name: "Najmin Sequence Arco Border Dupatta", qty: 3, price: 489, fabric: "Najmin" },
+      { id: 2, code: "ADH-02", name: "Najmin Sequence Arco Border Dupatta", qty: 3, price: 489, fabric: "Najmin", cut: "2.25m", image: "/images/2.jpeg" },
     ],
     totalItems: 3,
     totalAmount: 1467,
-    status: "New",
-    notes: "Inquired via WhatsApp for wedding season order",
+    payment: "COD / Full Payment on Delivery",
+    status: "Delivered",
+    courier: "Tirupati Courier",
+    trackingId: "TRP-450912",
+    expected: "28 Nov 2026",
+    notes: "Inquired via WhatsApp for wedding season order - delivered successfully",
   },
 ];
 
@@ -682,6 +698,19 @@ export default function AdminDashboard({
     );
     saveOrders(updated);
     showToast(`Order ${orderId} status set to "${newStatus}"`);
+  };
+
+  // Update Order tracking field (courier, trackingId, expected)
+  const handleOrderFieldChange = (orderId, field, value) => {
+    const updated = orders.map((o) =>
+      o.id === orderId ? { ...o, [field]: value } : o
+    );
+    saveOrders(updated);
+  };
+
+  const handleSaveOrderTracking = (orderId) => {
+    saveOrders([...orders]);
+    showToast(`Tracking details saved for Order ${orderId}`);
   };
 
   // Delete Order
@@ -1321,10 +1350,12 @@ export default function AdminDashboard({
                   <span className="filter-label">Filter:</span>
                   {[
                     { key: "All", label: "All", count: orders.length },
-                    { key: "New", label: "New", count: orders.filter((o) => o.status === "New").length },
-                    { key: "Payment Received", label: "Paid", count: orders.filter((o) => o.status === "Payment Received").length },
-                    { key: "Dispatched", label: "Dispatched", count: orders.filter((o) => o.status === "Dispatched").length },
-                    { key: "Completed", label: "Completed", count: orders.filter((o) => o.status === "Completed").length },
+                    { key: "Placed", label: "Placed", count: orders.filter((o) => o.status === "Placed" || o.status === "New").length },
+                    { key: "Packed", label: "Packed", count: orders.filter((o) => o.status === "Packed" || o.status === "Payment Received").length },
+                    { key: "Shipped", label: "Shipped", count: orders.filter((o) => o.status === "Shipped" || o.status === "Dispatched").length },
+                    { key: "Out for delivery", label: "Out for Delivery", count: orders.filter((o) => o.status === "Out for delivery").length },
+                    { key: "Delivered", label: "Delivered", count: orders.filter((o) => o.status === "Delivered" || o.status === "Completed").length },
+                    { key: "Cancelled", label: "Cancelled", count: orders.filter((o) => o.status === "Cancelled").length },
                   ].map((st) => (
                     <button
                       key={st.key}
@@ -1345,21 +1376,28 @@ export default function AdminDashboard({
               </div>
 
               <div className="table-responsive">
-                <table className="admin-table">
+                <table className="admin-table orders-admin-table">
                   <thead>
                     <tr>
-                      <th style={{ width: "110px" }}>Order ID</th>
-                      <th style={{ width: "120px" }}>Date</th>
-                      <th style={{ width: "220px" }}>Customer / Boutique</th>
-                      <th>Ordered Items</th>
-                      <th style={{ width: "110px" }}>Total Value</th>
-                      <th style={{ width: "160px" }}>Order Status</th>
-                      <th style={{ width: "210px" }}>Actions</th>
+                      <th style={{ width: "125px", minWidth: "125px" }}>Order ID</th>
+                      <th style={{ width: "135px", minWidth: "135px" }}>Date & Time</th>
+                      <th style={{ width: "230px", minWidth: "230px" }}>Customer / Boutique</th>
+                      <th style={{ minWidth: "220px" }}>Ordered Items</th>
+                      <th style={{ width: "120px", minWidth: "120px" }}>Total Value</th>
+                      <th style={{ width: "280px", minWidth: "280px" }}>Fulfillment & Tracking</th>
+                      <th style={{ width: "210px", minWidth: "210px" }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {orders
-                      .filter((o) => orderStatusFilter === "All" || o.status === orderStatusFilter)
+                      .filter((o) => {
+                        if (orderStatusFilter === "All") return true;
+                        if (orderStatusFilter === "Placed") return o.status === "Placed" || o.status === "New";
+                        if (orderStatusFilter === "Packed") return o.status === "Packed" || o.status === "Payment Received";
+                        if (orderStatusFilter === "Shipped") return o.status === "Shipped" || o.status === "Dispatched";
+                        if (orderStatusFilter === "Delivered") return o.status === "Delivered" || o.status === "Completed";
+                        return o.status === orderStatusFilter;
+                      })
                       .map((o) => {
                         const initials = (o.customerName || "GB")
                           .split(" ")
@@ -1428,17 +1466,66 @@ export default function AdminDashboard({
                               </div>
                             </td>
                             <td>
-                              <select
-                                value={o.status}
-                                onChange={(e) => handleOrderStatusChange(o.id, e.target.value)}
-                                className={`status-select ${o.status.toLowerCase().replace(/\s+/g, "-")}`}
-                              >
-                                <option value="New">New</option>
-                                <option value="Payment Received">Payment Received</option>
-                                <option value="Dispatched">Dispatched</option>
-                                <option value="Completed">Completed</option>
-                                <option value="Cancelled">Cancelled</option>
-                              </select>
+                              <div className="order-fulfillment-box">
+                                {/* Status Selector */}
+                                <div className="fulfillment-status-row">
+                                  <label className="fulfillment-label">STATUS</label>
+                                  <select
+                                    value={o.status}
+                                    onChange={(e) => handleOrderStatusChange(o.id, e.target.value)}
+                                    className={`status-select ${o.status.toLowerCase().replace(/\s+/g, "-")}`}
+                                  >
+                                    <option value="Placed">Placed</option>
+                                    <option value="Packed">Packed</option>
+                                    <option value="Shipped">Shipped</option>
+                                    <option value="Out for delivery">Out for delivery</option>
+                                    <option value="Delivered">Delivered</option>
+                                    <option value="Cancelled">Cancelled</option>
+                                    {/* Legacy status mappings */}
+                                    <option value="New">New (Placed)</option>
+                                    <option value="Payment Received">Payment Received (Packed)</option>
+                                    <option value="Dispatched">Dispatched (Shipped)</option>
+                                    <option value="Completed">Completed (Delivered)</option>
+                                  </select>
+                                </div>
+
+                                {/* Tracking & Logistics inputs */}
+                                <div className="fulfillment-tracking-card">
+                                  <div className="tracking-input-row">
+                                    <span className="tracking-input-icon">🚚</span>
+                                    <input
+                                      type="text"
+                                      placeholder="Courier (e.g. Bluedart)"
+                                      value={o.courier || ""}
+                                      onChange={(e) => handleOrderFieldChange(o.id, "courier", e.target.value)}
+                                      className="fulfillment-input"
+                                      title="Courier Partner"
+                                    />
+                                  </div>
+                                  <div className="tracking-input-row">
+                                    <span className="tracking-input-icon">🔖</span>
+                                    <input
+                                      type="text"
+                                      placeholder="Tracking / AWB Number"
+                                      value={o.trackingId || ""}
+                                      onChange={(e) => handleOrderFieldChange(o.id, "trackingId", e.target.value)}
+                                      className="fulfillment-input"
+                                      title="Tracking / AWB Number"
+                                    />
+                                  </div>
+                                  <div className="tracking-input-row">
+                                    <span className="tracking-input-icon">📅</span>
+                                    <input
+                                      type="text"
+                                      placeholder="Expected (e.g. 04 Dec)"
+                                      value={o.expected || ""}
+                                      onChange={(e) => handleOrderFieldChange(o.id, "expected", e.target.value)}
+                                      className="fulfillment-input"
+                                      title="Expected Delivery Date"
+                                    />
+                                  </div>
+                                </div>
+                              </div>
                             </td>
                             <td>
                               <div className="action-buttons-pro">
@@ -3880,6 +3967,74 @@ const adminCss = `
   text-transform: uppercase;
 }
 
+/* Fulfillment & Tracking in Admin Orders Table */
+.orders-admin-table {
+  min-width: 1200px;
+}
+.order-fulfillment-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 270px;
+}
+.fulfillment-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fulfillment-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #64748B;
+  letter-spacing: 0.5px;
+  flex-shrink: 0;
+}
+.fulfillment-tracking-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: #F8FAFC;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #E2E8F0;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.02);
+}
+.tracking-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  padding: 4px 8px;
+  transition: all 0.2s ease;
+}
+.tracking-input-row:focus-within {
+  border-color: #C8963E;
+  box-shadow: 0 0 0 2px rgba(200, 150, 62, 0.15);
+}
+.tracking-input-icon {
+  font-size: 12px;
+  line-height: 1;
+  flex-shrink: 0;
+  opacity: 0.75;
+}
+.fulfillment-input {
+  border: none;
+  background: transparent;
+  font-size: 11.5px;
+  color: #1E293B;
+  width: 100%;
+  padding: 0;
+  outline: none;
+  font-weight: 500;
+}
+.fulfillment-input::placeholder {
+  color: #94A3B8;
+  font-size: 11px;
+}
+
 /* Status Badges & Select */
 .status-pill {
   padding: 4px 8px;
@@ -3887,40 +4042,51 @@ const adminCss = `
   font-size: 11px;
   font-weight: 700;
 }
-.status-pill.new { background: #fef3c7; color: #92400e; }
-.status-pill.payment-received { background: #e0e7ff; color: #3730a3; }
-.status-pill.dispatched { background: #fed7aa; color: #9a3412; }
-.status-pill.completed { background: #d1fae5; color: #065f46; }
+.status-pill.new, .status-pill.placed { background: #fef3c7; color: #92400e; }
+.status-pill.payment-received, .status-pill.packed { background: #e0e7ff; color: #3730a3; }
+.status-pill.dispatched, .status-pill.shipped { background: #fed7aa; color: #9a3412; }
+.status-pill.out-for-delivery { background: #e0f2fe; color: #0369a1; }
+.status-pill.completed, .status-pill.delivered { background: #d1fae5; color: #065f46; }
 .status-pill.cancelled { background: #fee2e2; color: #991b1b; }
 
 .status-select {
+  flex: 1;
+  width: 100%;
   padding: 6px 10px;
   border-radius: 7px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   border: 1px solid #cbd5e1;
   background-color: #ffffff;
   cursor: pointer;
   outline: none;
   transition: all 0.2s;
-  white-space: nowrap;
 }
-.status-select.new {
+.status-select.new,
+.status-select.placed {
   background: #fffbeb;
   color: #92400e;
   border-color: #fde68a;
 }
-.status-select.payment-received {
+.status-select.payment-received,
+.status-select.packed {
   background: #eff6ff;
   color: #1e40af;
   border-color: #bfdbfe;
 }
-.status-select.dispatched {
+.status-select.dispatched,
+.status-select.shipped {
   background: #fff7ed;
   color: #9a3412;
   border-color: #fed7aa;
 }
-.status-select.completed {
+.status-select.out-for-delivery {
+  background: #f0f9ff;
+  color: #0369a1;
+  border-color: #bae6fd;
+}
+.status-select.completed,
+.status-select.delivered {
   background: #ecfdf5;
   color: #065f46;
   border-color: #a7f3d0;
