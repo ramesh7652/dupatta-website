@@ -474,6 +474,7 @@ const ETHNIC_MEDALLIONS = [
     title: "Najmin & Chiffon Dupattas",
     description: "Lightweight sheer chiffon dupattas with delicate sequence, moti, and scalloped lace borders.",
     image: "/images/1.jpeg",
+    hiddenInArches: true,
   },
   {
     id: "chinon",
@@ -483,6 +484,7 @@ const ETHNIC_MEDALLIONS = [
     title: "Chinon Silk Dupattas",
     description: "Designer fluid Chinon silk dupattas with delicate sequence, moti, and scalloped lace borders.",
     image: "/images/8.jpeg",
+    hiddenInArches: true,
   },
   {
     id: "cotton",
@@ -528,6 +530,7 @@ const ETHNIC_MEDALLIONS = [
     title: "Sequence & Stone Work Dupattas",
     description: "Glittering Surat sequence embroidery, delicate moti touches, and shimmering stone borders for celebratory glamour.",
     image: "/images/1.jpeg",
+    hiddenInArches: true,
   },
   {
     id: "gota",
@@ -537,6 +540,7 @@ const ETHNIC_MEDALLIONS = [
     title: "Gota Patti & Arco Dupattas",
     description: "Traditional Rajasthan & Surat gota patti ribbon borders, scalloped arco edging, and gold foil motifs.",
     image: "/images/chiffon-gotapatti.jpg",
+    hiddenInArches: true,
   },
   {
     id: "zari",
@@ -546,6 +550,7 @@ const ETHNIC_MEDALLIONS = [
     title: "Zari Butta & Floral Dupattas",
     description: "Royal gold and silver metallic zari butta embroidery, floral vines, and traditional weaving craftsmanship.",
     image: "/images/banarasi-silk.jpg",
+    hiddenInArches: true,
   },
   {
     id: "bandhani-craft",
@@ -555,6 +560,7 @@ const ETHNIC_MEDALLIONS = [
     title: "Bandhini & Ombre Dupattas",
     description: "Artisanal tie-dye resist patterns, vibrant dual-tone ombre shading, and ethnic Rajasthani drapes.",
     image: "/images/bandhani-mustard.jpg",
+    hiddenInArches: true,
   },
   {
     id: "kalamkari",
@@ -564,6 +570,7 @@ const ETHNIC_MEDALLIONS = [
     title: "Kalamkari & Hand-Block Dupattas",
     description: "Heritage artisan block prints, floral motifs, and earthy handcrafted detailing on breathable drapes.",
     image: "/images/cotton-blockprint.jpg",
+    hiddenInArches: true,
   },
 ];
 
@@ -727,7 +734,9 @@ export default function App() {
       const p = (window.location.pathname || "").replace(/\/$/, "");
       if (p === "/admin" || p.startsWith("/admin/")) return "admin";
       if (p === "/orders" || p === "/my-orders") return "orders";
-      if (p === "/buyer") return "buyer";
+      if (p === "/account" || p === "/buyer") {
+        return window.history.state?.view === "store" ? "store" : "buyer";
+      }
       if (p.startsWith("/product/")) return "product";
       if (
         p.startsWith("/collection/") ||
@@ -808,10 +817,10 @@ export default function App() {
 
   // Bag Drawer State & Navigation
   const [open, setOpen] = useState(false);
-  const lastNonBagPathRef = useRef("/");
+  const lastNonBagPathRef = useRef({ path: "/", view: "store" });
 
   // Menu Drawer State & Navigation
-  const lastNonMenuPathRef = useRef("/");
+  const lastNonMenuPathRef = useRef({ path: "/", view: "store" });
 
   // Authentication State
   const [currentUser, setCurrentUser] = useState(getStoredUser);
@@ -820,23 +829,31 @@ export default function App() {
   const [authPrefillEmail, setAuthPrefillEmail] = useState("");
 
   // URL Routing & Navigation Helper
-  const navigate = (path, replace = false) => {
+  const navigate = (path, replace = false, stateObj = null) => {
+    const nextState = stateObj ? { path, ...stateObj } : { path };
     try {
-      if (window.location.pathname !== path) {
+      if (window.location.pathname !== path || stateObj) {
         if (replace) {
-          window.history.replaceState({ path }, "", path);
+          window.history.replaceState(nextState, "", path);
         } else {
-          window.history.pushState({ path }, "", path);
+          window.history.pushState(nextState, "", path);
         }
       }
     } catch (e) { }
-    handleRoute(path);
+    handleRoute(path, nextState);
+  };
+
+  const goToStorefront = (replace = false) => {
+    const effectiveUser = currentUser || getStoredUser();
+    const targetPath = effectiveUser && effectiveUser.role !== "admin" ? "/account" : "/";
+    navigate(targetPath, replace, { view: "store" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const openBag = () => {
     const cur = window.location.pathname.replace(/\/$/, "") || "/";
     if (cur !== "/bag" && cur !== "/cart" && cur !== "/menu" && cur !== "/collections" && cur !== "/catalog") {
-      lastNonBagPathRef.current = cur;
+      lastNonBagPathRef.current = { path: cur, view };
     }
     setMenuOpen(false);
     setOpen(true);
@@ -847,23 +864,27 @@ export default function App() {
     setOpen(false);
     const cur = window.location.pathname.replace(/\/$/, "") || "/";
     if (cur === "/bag" || cur === "/cart") {
-      const fallback =
-        lastNonBagPathRef.current &&
-        lastNonBagPathRef.current !== "/bag" &&
-        lastNonBagPathRef.current !== "/cart" &&
-        lastNonBagPathRef.current !== "/menu" &&
-        lastNonBagPathRef.current !== "/collections" &&
-        lastNonBagPathRef.current !== "/catalog"
-          ? lastNonBagPathRef.current
-          : "/";
-      navigate(fallback);
+      const saved = lastNonBagPathRef.current;
+      const savedPath = saved?.path || "/";
+      if (
+        savedPath &&
+        savedPath !== "/bag" &&
+        savedPath !== "/cart" &&
+        savedPath !== "/menu" &&
+        savedPath !== "/collections" &&
+        savedPath !== "/catalog"
+      ) {
+        navigate(savedPath, false, saved?.view ? { view: saved.view } : null);
+      } else {
+        goToStorefront();
+      }
     }
   };
 
   const openMenuDrawer = () => {
     const cur = window.location.pathname.replace(/\/$/, "") || "/";
     if (cur !== "/menu" && cur !== "/collections" && cur !== "/catalog" && cur !== "/bag" && cur !== "/cart") {
-      lastNonMenuPathRef.current = cur;
+      lastNonMenuPathRef.current = { path: cur, view };
     }
     setOpen(false);
     setMenuOpen(true);
@@ -874,22 +895,27 @@ export default function App() {
     setMenuOpen(false);
     const cur = window.location.pathname.replace(/\/$/, "") || "/";
     if (cur === "/menu" || cur === "/collections" || cur === "/catalog") {
-      const fallback =
-        lastNonMenuPathRef.current &&
-        lastNonMenuPathRef.current !== "/menu" &&
-        lastNonMenuPathRef.current !== "/collections" &&
-        lastNonMenuPathRef.current !== "/catalog" &&
-        lastNonMenuPathRef.current !== "/bag" &&
-        lastNonMenuPathRef.current !== "/cart"
-          ? lastNonMenuPathRef.current
-          : "/";
-      navigate(fallback);
+      const saved = lastNonMenuPathRef.current;
+      const savedPath = saved?.path || "/";
+      if (
+        savedPath &&
+        savedPath !== "/menu" &&
+        savedPath !== "/collections" &&
+        savedPath !== "/catalog" &&
+        savedPath !== "/bag" &&
+        savedPath !== "/cart"
+      ) {
+        navigate(savedPath, false, saved?.view ? { view: saved.view } : null);
+      } else {
+        goToStorefront();
+      }
     }
   };
 
-  const handleRoute = (path) => {
+  const handleRoute = (path, routeState = null) => {
     const rawPath = path || window.location.pathname;
     const cleanPath = (rawPath || "").replace(/\/$/, "") || "/";
+    const activeState = routeState !== null ? routeState : window.history.state;
 
     if (cleanPath === "/login") {
       setAuthMode("login");
@@ -997,10 +1023,24 @@ export default function App() {
       setMenuOpen(false);
       setView("orders");
       setAuthOpen(false);
-    } else if (cleanPath === "/buyer") {
+    } else if (cleanPath === "/account" || cleanPath === "/buyer") {
+      if (cleanPath === "/buyer") {
+        try {
+          window.history.replaceState(
+            { ...(activeState || {}), path: "/account" },
+            "",
+            "/account"
+          );
+        } catch (e) { }
+      }
       setOpen(false);
       setMenuOpen(false);
-      if (currentUser) {
+      if (activeState?.view === "store") {
+        setView("store");
+        setActiveCollectionId(null);
+        setSelectedProduct(null);
+        setAuthOpen(false);
+      } else if (currentUser || getStoredUser()) {
         setView("buyer");
         setAuthOpen(false);
       } else {
@@ -1052,10 +1092,10 @@ export default function App() {
 
   // Sync route on initial page load and on browser Back / Forward buttons
   useEffect(() => {
-    const onPopState = () => {
-      handleRoute(window.location.pathname);
+    const onPopState = (e) => {
+      handleRoute(window.location.pathname, e?.state || window.history.state);
     };
-    handleRoute(window.location.pathname);
+    handleRoute(window.location.pathname, window.history.state);
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, [products, currentUser]);
@@ -1070,9 +1110,7 @@ export default function App() {
 
   const closeProductPage = () => {
     setSelectedProduct(null);
-    setView("store");
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    navigate("/");
+    goToStorefront();
   };
 
   // Filter States
@@ -1603,7 +1641,13 @@ export default function App() {
     setAuthPrefillEmail("");
     const p = window.location.pathname.replace(/\/$/, "");
     if (p === "/login" || p === "/register") {
-      navigate(view === "admin" ? "/admin" : view === "buyer" ? "/buyer" : "/");
+      if (view === "admin") {
+        navigate("/admin");
+      } else if (view === "buyer") {
+        navigate("/account", false, { view: "buyer" });
+      } else {
+        goToStorefront();
+      }
     }
   };
 
@@ -1619,7 +1663,7 @@ export default function App() {
       navigate("/admin");
     } else {
       setView("buyer");
-      navigate("/buyer");
+      navigate("/account", false, { view: "buyer" });
     }
   };
 
@@ -1627,7 +1671,7 @@ export default function App() {
     setCurrentUser(null);
     localStorage.removeItem("adh_current_user");
     setView("store");
-    navigate("/");
+    navigate("/", false, { view: "store" });
   };
 
   const handleOpenAdmin = (tab = "overview") => {
@@ -1653,7 +1697,7 @@ export default function App() {
       openAuth("login");
     } else {
       setView("buyer");
-      navigate("/buyer");
+      navigate("/account", false, { view: "buyer" });
     }
   };
 
@@ -2137,10 +2181,11 @@ export default function App() {
               type="button"
               className="bag-empty-cta-btn"
               onClick={() => {
-                closeBag();
+                setOpen(false);
                 if (view !== "store") {
-                  setView("store");
-                  navigate("/");
+                  goToStorefront();
+                } else {
+                  closeBag();
                 }
                 const shopEl = document.getElementById("shop");
                 if (shopEl) {
@@ -2290,10 +2335,7 @@ export default function App() {
           shopInfo={shopInfo}
           bagCount={count}
           onOpenBag={openBag}
-          onBackToStore={() => {
-            setView("store");
-            navigate("/");
-          }}
+          onBackToStore={() => goToStorefront()}
           onLogout={handleLogout}
           onOpenAuth={openAuth}
           onOpenAdmin={handleOpenAdmin}
@@ -2327,10 +2369,7 @@ export default function App() {
           bagCount={count}
           bagTotal={total}
           onOpenBag={openBag}
-          onBackToStore={() => {
-            setView("store");
-            navigate("/");
-          }}
+          onBackToStore={() => goToStorefront()}
           onLogout={handleLogout}
           onOpenAdmin={handleOpenAdmin}
           inr={inr}
@@ -2452,13 +2491,11 @@ export default function App() {
               onClick={(e) => {
                 e.preventDefault();
                 setSelectedProduct(null);
-                setView("store");
-                navigate("/", true);
                 setCat("All");
                 setStyleFilter("All");
                 setPricePreset("All");
                 setSearchQuery("");
-                window.scrollTo({ top: 0, behavior: "smooth" });
+                goToStorefront(true);
               }}
               title="Amardeep Dupatta House - Home"
             >
@@ -2747,7 +2784,7 @@ export default function App() {
 
                   {drawerCollectionOpen && (
                     <div className="menu-accordion-list">
-                      {ETHNIC_MEDALLIONS.filter((item) => !item.isSale).map((item) => {
+                      {ETHNIC_MEDALLIONS.filter((item) => !item.isSale && !item.hiddenInArches).map((item) => {
                         const isActive = view === "collection" && activeCollectionId === item.id;
                         return (
                           <button
@@ -3117,9 +3154,7 @@ export default function App() {
                 className="breadcrumb-link"
                 onClick={() => {
                   setSelectedProduct(null);
-                  setView("store");
-                  navigate("/", true);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
+                  goToStorefront(true);
                 }}
               >
                 Home
@@ -3156,7 +3191,7 @@ export default function App() {
           </div>
 
           <div className="editorial-arches-scroll-grid">
-            {ETHNIC_MEDALLIONS.map((item) => {
+            {ETHNIC_MEDALLIONS.filter((item) => !item.hiddenInArches).map((item) => {
               const isItemActive =
                 (view === "collection" && activeCollectionId === item.id) ||
                 (view === "store" && item.isSale && saleOnly);
@@ -3988,7 +4023,7 @@ export default function App() {
           </div>
 
           <div className="editorial-arches-scroll-grid">
-            {ETHNIC_MEDALLIONS.map((item) => {
+            {ETHNIC_MEDALLIONS.filter((item) => !item.hiddenInArches).map((item) => {
               const isItemActive =
                 (view === "collection" && activeCollectionId === item.id) ||
                 (view === "store" && item.isSale && saleOnly);
@@ -9426,7 +9461,7 @@ input, select, textarea {
   display: block;
 }
 
-/* 3. Large Arched Category Frames (Non-Scrollable, Fits Width) */
+/* 3. Large Arched Category Frames (Single-Line Row) */
 .editorial-arches-scroll-grid {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
@@ -9436,16 +9471,29 @@ input, select, textarea {
   padding: 8px 0 16px;
   overflow: visible;
 }
-@media (max-width: 1100px) {
+@media (max-width: 960px) {
   .editorial-arches-scroll-grid {
-    grid-template-columns: repeat(4, 1fr);
-    gap: 24px 16px;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 14px;
+    overflow-x: auto;
+    padding: 8px 4px 16px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .editorial-arches-scroll-grid::-webkit-scrollbar {
+    display: none;
+  }
+  .editorial-arches-scroll-grid .arch-item-card {
+    flex: 0 0 118px;
   }
 }
 @media (max-width: 580px) {
   .editorial-arches-scroll-grid {
-    grid-template-columns: repeat(4, 1fr);
-    gap: 14px 8px;
+    gap: 10px;
+  }
+  .editorial-arches-scroll-grid .arch-item-card {
+    flex: 0 0 96px;
   }
 }
 .arch-item-card {
