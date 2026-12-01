@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo } from "react";
 import {
   IconUser,
   IconCrown,
@@ -6,19 +6,84 @@ import {
   IconBoutique,
   IconBag,
   IconWhatsApp,
+  IconPackage,
+  IconTruck,
+  IconCheck,
+  IconClock,
 } from "./Icons.jsx";
 
 export default function BuyerView({
   currentUser,
   shopInfo,
+  orders = [],
   bagCount,
   bagTotal,
   onOpenBag,
+  onOpenOrders,
   onBackToStore,
   onLogout,
   onOpenAdmin,
   inr,
 }) {
+  const getNormalizedStatus = (rawStatus = "") => {
+    const s = String(rawStatus).trim().toLowerCase();
+    if (s === "cancelled") return "Cancelled";
+    if (s === "delivered" || s === "completed") return "Delivered";
+    if (s === "out for delivery") return "Out for delivery";
+    if (s === "shipped" || s === "dispatched") return "Shipped";
+    if (s === "packed" || s === "payment received") return "Packed";
+    return "Placed";
+  };
+
+  const getStatusClass = (status) => {
+    const st = getNormalizedStatus(status);
+    if (st === "Delivered") return "delivered";
+    if (st === "Cancelled") return "cancelled";
+    if (st === "Shipped" || st === "Out for delivery") return "shipped";
+    if (st === "Packed") return "packed";
+    return "placed";
+  };
+
+  const userOrders = useMemo(() => {
+    let list = [...orders];
+    if (currentUser) {
+      const uPhone = (currentUser.phone || "").replace(/\D/g, "");
+      const uEmail = (currentUser.email || "").toLowerCase();
+      const uName = (currentUser.name || "").toLowerCase();
+      const uId = currentUser.id;
+
+      list = list.filter((o) => {
+        if (o.userId && uId && o.userId === uId) return true;
+        if (o.customerPhone) {
+          const oPhone = String(o.customerPhone).replace(/\D/g, "");
+          if (uPhone && (oPhone.includes(uPhone) || uPhone.includes(oPhone))) return true;
+        }
+        if (o.customerEmail && uEmail && o.customerEmail.toLowerCase() === uEmail) return true;
+        if (o.customerName && uName && o.customerName.toLowerCase() === uName) return true;
+        return false;
+      });
+
+      if (list.length === 0 && orders.length > 0) {
+        list = [...orders];
+      }
+    }
+
+    list.sort((a, b) => {
+      const timeA = new Date(a.date).getTime() || 0;
+      const timeB = new Date(b.date).getTime() || 0;
+      return timeB - timeA;
+    });
+
+    return list;
+  }, [orders, currentUser]);
+
+  const totalOrdersCount = userOrders.length;
+  const onTheWayCount = userOrders.filter((o) => {
+    const st = getNormalizedStatus(o.status);
+    return st === "Placed" || st === "Packed" || st === "Shipped" || st === "Out for delivery";
+  }).length;
+  const deliveredCount = userOrders.filter((o) => getNormalizedStatus(o.status) === "Delivered").length;
+  const recentOrders = userOrders.slice(0, 3);
   return (
     <div className="buyer-portal-wrapper">
       {/* Top Header */}
@@ -54,26 +119,35 @@ export default function BuyerView({
       <main className="buyer-container">
         {/* Welcome Banner */}
         <section className="buyer-welcome-card">
-          <div className="buyer-avatar">
-            {currentUser?.role === "admin" ? (
-              <IconCrown size={26} color="#C5A059" />
-            ) : (
-              <IconUser size={26} color="#7A1C2E" />
-            )}
-          </div>
-          <div className="buyer-welcome-info">
-            <div className="buyer-role-tag">
-              {currentUser?.role === "admin" ? "STORE ADMINISTRATOR" : "VERIFIED BOUTIQUE PARTNER"}
-            </div>
-            <h1>Welcome, {currentUser?.name || "Boutique Buyer"}</h1>
-            <p className="buyer-subtitle">
-              {currentUser?.businessName ? (
-                <>Registered Firm: <b>{currentUser.businessName}</b> · Direct Surat Mill Dispatch</>
+          <div className="buyer-welcome-left">
+            <div className="buyer-avatar">
+              {currentUser?.role === "admin" ? (
+                <IconCrown size={26} color="#C5A059" />
               ) : (
-                "Verified Buyer Account · Surat Wholesale Catalog Rates"
+                <IconUser size={26} color="#7A1C2E" />
               )}
-            </p>
+            </div>
+            <div className="buyer-welcome-info">
+              <div className="buyer-role-tag">
+                {currentUser?.role === "admin" ? "STORE ADMINISTRATOR" : "VERIFIED BOUTIQUE PARTNER"}
+              </div>
+              <h1>Welcome, {currentUser?.name || "Boutique Buyer"}</h1>
+              <p className="buyer-subtitle">
+                {currentUser?.businessName ? (
+                  <>Registered Firm: <b>{currentUser.businessName}</b> · Direct Surat Mill Dispatch</>
+                ) : (
+                  "Verified Buyer Account · Surat Wholesale Catalog Rates"
+                )}
+              </p>
+            </div>
           </div>
+
+          {onOpenOrders && currentUser?.role !== "admin" && (
+            <button type="button" className="buyer-welcome-orders-btn" onClick={onOpenOrders}>
+              <IconPackage size={15} color="#FFFFFF" />
+              <span>My Orders ({totalOrdersCount})</span>
+            </button>
+          )}
         </section>
 
         {/* Dashboard Cards Grid */}
@@ -159,6 +233,131 @@ export default function BuyerView({
             </div>
           </div>
         </div>
+
+        {/* My Orders & Live Tracking Module */}
+        {currentUser?.role !== "admin" && (
+          <section className="buyer-orders-module">
+            <div className="buyer-orders-head">
+              <div className="buyer-orders-title-wrap">
+                <div className="buyer-orders-icon-box">
+                  <IconPackage size={18} color="#7A1C2E" />
+                </div>
+                <div>
+                  <h3>My Orders &amp; Live Tracking</h3>
+                  <p>Track your recent dupatta dispatches, courier updates &amp; delivery status</p>
+                </div>
+              </div>
+
+              <div className="buyer-orders-head-right">
+                <div className="buyer-order-mini-stats">
+                  <span className="mini-stat-pill">
+                    <IconPackage size={12} color="#C5A059" />
+                    <b>{totalOrdersCount}</b> Total
+                  </span>
+                  <span className="mini-stat-pill stat-transit">
+                    <IconTruck size={12} color="#1D4ED8" />
+                    <b>{onTheWayCount}</b> On the way
+                  </span>
+                  <span className="mini-stat-pill stat-done">
+                    <IconCheck size={12} color="#15803D" />
+                    <b>{deliveredCount}</b> Delivered
+                  </span>
+                </div>
+
+                {onOpenOrders && (
+                  <button type="button" className="btn-view-all-orders" onClick={onOpenOrders}>
+                    <span>View All Orders</span>
+                    <span>→</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {recentOrders.length === 0 ? (
+              <div className="buyer-orders-empty">
+                <div className="empty-orders-icon">
+                  <IconPackage size={28} color="#C5A059" />
+                </div>
+                <h4>No orders placed yet</h4>
+                <p>Explore our Surat wholesale &amp; boutique dupatta collections to place your first order.</p>
+                <button type="button" className="btn-primary-buyer" onClick={onBackToStore}>
+                  Start Shopping
+                </button>
+              </div>
+            ) : (
+              <div className="buyer-orders-list">
+                {recentOrders.map((order) => {
+                  const normStatus = getNormalizedStatus(order.status);
+                  const statusClass = getStatusClass(order.status);
+                  const firstItem = order.items?.[0];
+                  const extraCount = (order.items?.length || 0) - 1;
+                  const totalQty =
+                    order.totalItems ||
+                    (order.items || []).reduce((sum, it) => sum + Number(it.qty || 1), 0);
+
+                  return (
+                    <div key={order.id} className="buyer-order-row" onClick={onOpenOrders}>
+                      <div className="buyer-order-thumb-wrap">
+                        {firstItem?.image ? (
+                          <img src={firstItem.image} alt={firstItem.name} className="buyer-order-thumb" />
+                        ) : (
+                          <div className="buyer-order-thumb-placeholder">
+                            <IconPackage size={20} color="#C5A059" />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="buyer-order-main">
+                        <div className="buyer-order-top-line">
+                          <span className="buyer-order-id">Order #{order.id}</span>
+                          <span className="buyer-order-date">
+                            <IconClock size={11} color="#78716C" />
+                            {order.date}
+                          </span>
+                        </div>
+
+                        <div className="buyer-order-item-title">
+                          {firstItem?.name || "Amardeep Dupatta Order"}
+                          {extraCount > 0 && (
+                            <span className="buyer-order-more"> +{extraCount} more</span>
+                          )}
+                        </div>
+
+                        <div className="buyer-order-meta-line">
+                          <span>Qty: {totalQty} {totalQty === 1 ? "pc" : "pcs"}</span>
+                          {order.courier && (
+                            <span>
+                              · {order.courier}
+                              {order.trackingId ? ` (${order.trackingId})` : ""}
+                            </span>
+                          )}
+                          {order.expected && normStatus !== "Delivered" && normStatus !== "Cancelled" && (
+                            <span className="buyer-order-eta">· Expected: {order.expected}</span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="buyer-order-right">
+                        <span className={`buyer-order-badge ${statusClass}`}>{normStatus}</span>
+                        <span className="buyer-order-amount">{inr(order.totalAmount || order.total || 0)}</span>
+                        <button
+                          type="button"
+                          className="buyer-order-track-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (onOpenOrders) onOpenOrders();
+                          }}
+                        >
+                          Track →
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
       </main>
 
       <style>{`
@@ -266,8 +465,33 @@ export default function BuyerView({
           padding: 24px 28px;
           display: flex;
           align-items: center;
-          gap: 20px;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 18px;
           margin-bottom: 24px;
+        }
+        .buyer-welcome-left {
+          display: flex;
+          align-items: center;
+          gap: 20px;
+        }
+        .buyer-welcome-orders-btn {
+          background: #7A1C2E;
+          color: #FFFFFF;
+          border: none;
+          padding: 10px 18px;
+          border-radius: 4px;
+          font-size: 12.5px;
+          font-weight: 500;
+          letter-spacing: 0.02em;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          transition: background 0.15s;
+        }
+        .buyer-welcome-orders-btn:hover {
+          background: #932238;
         }
         .buyer-avatar {
           width: 56px;
@@ -458,6 +682,312 @@ export default function BuyerView({
           background: #F4EFEA;
           color: #7A1C2E;
           border-color: rgba(122, 28, 46, 0.35);
+        }
+
+        /* My Orders & Live Tracking Module */
+        .buyer-orders-module {
+          margin-top: 24px;
+          background: #FFFFFF;
+          border: 1px solid #E8E2D9;
+          border-top: 2px solid #7A1C2E;
+          border-radius: 6px;
+          padding: 22px 24px;
+        }
+        .buyer-orders-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 16px;
+          padding-bottom: 16px;
+          border-bottom: 1px solid #E8E2D9;
+          margin-bottom: 16px;
+        }
+        .buyer-orders-title-wrap {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+        .buyer-orders-icon-box {
+          width: 40px;
+          height: 40px;
+          border-radius: 6px;
+          background: #FAF8F5;
+          border: 1px solid #E8E2D9;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .buyer-orders-title-wrap h3 {
+          font-family: 'Cormorant', Georgia, serif;
+          font-size: 21px;
+          font-weight: 600;
+          color: #1C1917;
+          margin: 0 0 2px;
+        }
+        .buyer-orders-title-wrap p {
+          font-size: 12px;
+          color: #78716C;
+          margin: 0;
+        }
+        .buyer-orders-head-right {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 12px;
+        }
+        .buyer-order-mini-stats {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+        .mini-stat-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          background: #FAF8F5;
+          border: 1px solid #E8E2D9;
+          padding: 5px 10px;
+          border-radius: 4px;
+          font-size: 11.5px;
+          color: #57534E;
+        }
+        .mini-stat-pill b {
+          color: #1C1917;
+          font-weight: 600;
+        }
+        .mini-stat-pill.stat-transit {
+          background: #EFF6FF;
+          border-color: #BFDBFE;
+          color: #1E40AF;
+        }
+        .mini-stat-pill.stat-transit b {
+          color: #1E3A8A;
+        }
+        .mini-stat-pill.stat-done {
+          background: #F0FDF4;
+          border-color: #BBF7D0;
+          color: #166534;
+        }
+        .mini-stat-pill.stat-done b {
+          color: #14532D;
+        }
+        .btn-view-all-orders {
+          background: #7A1C2E;
+          color: #FFFFFF;
+          border: none;
+          padding: 8px 15px;
+          border-radius: 4px;
+          font-size: 12px;
+          font-weight: 500;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          transition: background 0.15s;
+        }
+        .btn-view-all-orders:hover {
+          background: #932238;
+        }
+        .buyer-orders-empty {
+          text-align: center;
+          padding: 32px 16px;
+          background: #FAF8F5;
+          border: 1px dashed #E8E2D9;
+          border-radius: 6px;
+        }
+        .empty-orders-icon {
+          width: 52px;
+          height: 52px;
+          margin: 0 auto 12px;
+          border-radius: 50%;
+          background: #FFFFFF;
+          border: 1px solid #E8E2D9;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .buyer-orders-empty h4 {
+          font-family: 'Cormorant', Georgia, serif;
+          font-size: 20px;
+          font-weight: 600;
+          color: #1C1917;
+          margin: 0 0 6px;
+        }
+        .buyer-orders-empty p {
+          font-size: 12.5px;
+          color: #78716C;
+          margin: 0 0 16px;
+        }
+        .buyer-orders-list {
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+        }
+        .buyer-order-row {
+          display: flex;
+          align-items: center;
+          gap: 14px;
+          padding: 12px 14px;
+          background: #FAF8F5;
+          border: 1px solid #E8E2D9;
+          border-radius: 6px;
+          cursor: pointer;
+          transition: all 0.15s ease;
+        }
+        .buyer-order-row:hover {
+          background: #FFFFFF;
+          border-color: rgba(122, 28, 46, 0.35);
+          box-shadow: 0 4px 12px rgba(28, 25, 23, 0.05);
+        }
+        .buyer-order-thumb-wrap {
+          width: 52px;
+          height: 62px;
+          border-radius: 4px;
+          overflow: hidden;
+          border: 1px solid #E8E2D9;
+          background: #FFFFFF;
+          flex-shrink: 0;
+        }
+        .buyer-order-thumb {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+        .buyer-order-thumb-placeholder {
+          width: 100%;
+          height: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .buyer-order-main {
+          flex: 1;
+          min-width: 0;
+        }
+        .buyer-order-top-line {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 10px;
+          margin-bottom: 4px;
+        }
+        .buyer-order-id {
+          font-size: 12px;
+          font-weight: 700;
+          color: #7A1C2E;
+          letter-spacing: 0.02em;
+        }
+        .buyer-order-date {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          font-size: 11px;
+          color: #78716C;
+        }
+        .buyer-order-item-title {
+          font-size: 13.5px;
+          font-weight: 600;
+          color: #1C1917;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          margin-bottom: 4px;
+        }
+        .buyer-order-more {
+          color: #78716C;
+          font-weight: 500;
+          font-size: 12px;
+        }
+        .buyer-order-meta-line {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 6px;
+          font-size: 11.5px;
+          color: #57534E;
+        }
+        .buyer-order-eta {
+          color: #7A1C2E;
+          font-weight: 500;
+        }
+        .buyer-order-right {
+          display: flex;
+          align-items: center;
+          gap: 14px;
+          flex-shrink: 0;
+        }
+        .buyer-order-badge {
+          padding: 4px 10px;
+          border-radius: 20px;
+          font-size: 11px;
+          font-weight: 600;
+          letter-spacing: 0.02em;
+          white-space: nowrap;
+        }
+        .buyer-order-badge.placed {
+          background: #FEF3C7;
+          color: #92400E;
+          border: 1px solid #FDE68A;
+        }
+        .buyer-order-badge.packed {
+          background: #E0E7FF;
+          color: #3730A3;
+          border: 1px solid #C7D2FE;
+        }
+        .buyer-order-badge.shipped {
+          background: #DBEAFE;
+          color: #1E40AF;
+          border: 1px solid #BFDBFE;
+        }
+        .buyer-order-badge.delivered {
+          background: #DCFCE7;
+          color: #166534;
+          border: 1px solid #BBF7D0;
+        }
+        .buyer-order-badge.cancelled {
+          background: #FEE2E2;
+          color: #991B1B;
+          border: 1px solid #FECACA;
+        }
+        .buyer-order-amount {
+          font-size: 14.5px;
+          font-weight: 600;
+          color: #1C1917;
+          font-variant-numeric: tabular-nums;
+          min-width: 64px;
+          text-align: right;
+        }
+        .buyer-order-track-btn {
+          background: #FFFFFF;
+          border: 1px solid #E8E2D9;
+          color: #7A1C2E;
+          padding: 6px 12px;
+          border-radius: 4px;
+          font-size: 11.5px;
+          font-weight: 600;
+          cursor: pointer;
+          white-space: nowrap;
+          transition: all 0.15s;
+        }
+        .buyer-order-track-btn:hover {
+          background: #7A1C2E;
+          color: #FFFFFF;
+          border-color: #7A1C2E;
+        }
+        @media (max-width: 760px) {
+          .buyer-order-row {
+            flex-wrap: wrap;
+          }
+          .buyer-order-right {
+            width: 100%;
+            justify-content: space-between;
+            padding-top: 8px;
+            border-top: 1px solid #E8E2D9;
+          }
         }
       `}</style>
     </div>

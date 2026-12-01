@@ -733,7 +733,7 @@ export default function App() {
     try {
       const p = (window.location.pathname || "").replace(/\/$/, "");
       if (p === "/admin" || p.startsWith("/admin/")) return "admin";
-      if (p === "/orders" || p === "/my-orders") return "orders";
+      if (p === "/account/order" || p === "/account/orders" || p === "/orders" || p === "/my-orders") return "orders";
       if (p === "/account" || p === "/buyer") {
         return window.history.state?.view === "store" ? "store" : "buyer";
       }
@@ -827,6 +827,7 @@ export default function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState("login"); // 'login' | 'register'
   const [authPrefillEmail, setAuthPrefillEmail] = useState("");
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
   // URL Routing & Navigation Helper
   const navigate = (path, replace = false, stateObj = null) => {
@@ -1018,7 +1019,17 @@ export default function App() {
       setAuthOpen(false);
       setOpen(false);
       setMenuOpen(false);
-    } else if (cleanPath === "/orders" || cleanPath === "/my-orders") {
+    } else if (
+      cleanPath === "/account/order" ||
+      cleanPath === "/account/orders" ||
+      cleanPath === "/orders" ||
+      cleanPath === "/my-orders"
+    ) {
+      if (cleanPath !== "/account/order") {
+        try {
+          window.history.replaceState({ path: "/account/order", view: "orders" }, "", "/account/order");
+        } catch (e) { }
+      }
       setOpen(false);
       setMenuOpen(false);
       setView("orders");
@@ -1643,6 +1654,8 @@ export default function App() {
     if (p === "/login" || p === "/register") {
       if (view === "admin") {
         navigate("/admin");
+      } else if (view === "orders") {
+        navigate("/account/order");
       } else if (view === "buyer") {
         navigate("/account", false, { view: "buyer" });
       } else {
@@ -1668,6 +1681,11 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    setLogoutConfirmOpen(true);
+  };
+
+  const confirmLogout = () => {
+    setLogoutConfirmOpen(false);
     setCurrentUser(null);
     localStorage.removeItem("adh_current_user");
     setView("store");
@@ -2289,6 +2307,66 @@ export default function App() {
     </>
   );
 
+  // Reusable Sign Out Confirmation Popup
+  const renderLogoutConfirmModal = () => {
+    if (!logoutConfirmOpen) return null;
+    return (
+      <div
+        className="logout-confirm-backdrop"
+        onClick={() => setLogoutConfirmOpen(false)}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="logout-confirm-title"
+      >
+        <div className="logout-confirm-card" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            className="logout-confirm-close"
+            onClick={() => setLogoutConfirmOpen(false)}
+            aria-label="Close"
+          >
+            <IconClose size={16} color="#57534E" />
+          </button>
+
+          <div className="logout-confirm-icon">
+            <IconLogout size={24} color="#991B1B" />
+          </div>
+
+          <h3 id="logout-confirm-title" className="logout-confirm-title">
+            Sign Out of Account?
+          </h3>
+          <p className="logout-confirm-desc">
+            Are you sure you want to sign out
+            {currentUser?.name ? (
+              <> of <b>{currentUser.name}</b>&apos;s account</>
+            ) : (
+              ""
+            )}
+            ? You can sign back in anytime to track your orders and access wholesale rates.
+          </p>
+
+          <div className="logout-confirm-actions">
+            <button
+              type="button"
+              className="logout-btn-cancel"
+              onClick={() => setLogoutConfirmOpen(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="logout-btn-confirm"
+              onClick={confirmLogout}
+            >
+              <IconLogout size={15} color="#FFFFFF" />
+              <span>Yes, Sign Out</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   // If viewing admin dashboard
   if (view === "admin") {
     return (
@@ -2345,6 +2423,9 @@ export default function App() {
         {/* Bag Drawer */}
         {renderBagDrawer()}
 
+        {/* Sign Out Confirmation Popup */}
+        {renderLogoutConfirmModal()}
+
         {/* Auth Modal */}
         <AuthModal
           isOpen={authOpen}
@@ -2366,9 +2447,14 @@ export default function App() {
         <BuyerView
           currentUser={currentUser}
           shopInfo={shopInfo}
+          orders={orders}
           bagCount={count}
           bagTotal={total}
           onOpenBag={openBag}
+          onOpenOrders={() => {
+            setView("orders");
+            navigate("/account/order");
+          }}
           onBackToStore={() => goToStorefront()}
           onLogout={handleLogout}
           onOpenAdmin={handleOpenAdmin}
@@ -2377,6 +2463,9 @@ export default function App() {
 
         {/* Bag Drawer */}
         {renderBagDrawer()}
+
+        {/* Sign Out Confirmation Popup */}
+        {renderLogoutConfirmModal()}
 
         {/* Auth Modal */}
         <AuthModal
@@ -2417,6 +2506,9 @@ export default function App() {
 
         {/* Bag Drawer */}
         {renderBagDrawer()}
+
+        {/* Sign Out Confirmation Popup */}
+        {renderLogoutConfirmModal()}
 
         {/* Auth Modal (Login / Register) */}
         <AuthModal
@@ -2472,7 +2564,7 @@ export default function App() {
                 className={`editorial-nav-text-btn ${view === "orders" ? "active" : ""}`}
                 onClick={() => {
                   setView("orders");
-                  navigate("/orders");
+                  navigate("/account/order");
                 }}
                 style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
                 title="Track My Orders"
@@ -2551,7 +2643,19 @@ export default function App() {
 
                 {activeNavDropdown === "account" && (
                   <div className="dropdown-menu user-dropdown-menu">
-                    <div className="dropdown-menu-header user-menu-header">
+                    <button
+                      type="button"
+                      className="dropdown-menu-header user-menu-header user-menu-header-clickable"
+                      onClick={() => {
+                        setActiveNavDropdown(null);
+                        if (currentUser.role === "admin") {
+                          handleOpenAdmin();
+                        } else {
+                          handleOpenBuyer();
+                        }
+                      }}
+                      title={currentUser.role === "admin" ? "Open Admin Dashboard" : "Open My Account Portal"}
+                    >
                       <div className="user-header-avatar" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
                         {currentUser.role === "admin" ? <IconCrown size={22} color="#C8963E" /> : <IconUser size={22} color="#C8963E" />}
                       </div>
@@ -2566,7 +2670,7 @@ export default function App() {
                           {currentUser.email || currentUser.phone}
                         </span>
                       </div>
-                    </div>
+                    </button>
 
                     {currentUser.businessName && (
                       <div className="dropdown-item non-clickable firm-badge-item">
@@ -2584,7 +2688,7 @@ export default function App() {
                         className="dropdown-item"
                         onClick={() => {
                           setView("orders");
-                          navigate("/orders");
+                          navigate("/account/order");
                           setActiveNavDropdown(null);
                         }}
                       >
@@ -3076,7 +3180,7 @@ export default function App() {
                   onClick={() => {
                     closeMenuDrawer();
                     setView("orders");
-                    navigate("/orders");
+                    navigate("/account/order");
                   }}
                 >
                   <IconPackage size={16} color="#7A1C2E" />
@@ -4367,6 +4471,9 @@ export default function App() {
       {/* Bag Drawer */}
       {renderBagDrawer()}
 
+      {/* Sign Out Confirmation Popup */}
+      {renderLogoutConfirmModal()}
+
 
 
       {/* Auth Modal (Login / Register) */}
@@ -5229,6 +5336,16 @@ input, select, textarea {
   border-radius: var(--radius-md);
   margin-bottom: 8px;
   border: 1px solid var(--border-subtle);
+}
+.user-menu-header-clickable {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.user-menu-header-clickable:hover {
+  background: #F4EFEA;
+  border-color: rgba(122, 28, 46, 0.35);
 }
 .user-header-avatar {
   width: 38px;
@@ -9953,6 +10070,133 @@ input, select, textarea {
 }
 .btn-rhythm-details:hover {
   background: #F4EFEA;
+}
+
+/* =========================================================================
+   SIGN OUT CONFIRMATION POPUP MODAL
+   ========================================================================= */
+.logout-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(28, 25, 23, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 9999;
+  animation: logoutFadeIn 0.18s ease-out;
+}
+@keyframes logoutFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.logout-confirm-card {
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  background: #FFFFFF;
+  border: 1px solid #E8E2D9;
+  border-top: 3px solid #7A1C2E;
+  border-radius: 10px;
+  padding: 28px 26px 24px;
+  text-align: center;
+  box-shadow: 0 24px 60px rgba(28, 25, 23, 0.25);
+  font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, sans-serif;
+  animation: logoutCardPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes logoutCardPop {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.logout-confirm-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid #E8E2D9;
+  background: #FAF8F5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.logout-confirm-close:hover {
+  background: #F4EFEA;
+  border-color: rgba(122, 28, 46, 0.35);
+}
+.logout-confirm-icon {
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.logout-confirm-title {
+  font-family: 'Cormorant', Georgia, serif;
+  font-size: 26px;
+  font-weight: 600;
+  color: #1C1917;
+  margin: 0 0 8px;
+  line-height: 1.15;
+}
+.logout-confirm-desc {
+  font-size: 13px;
+  color: #57534E;
+  line-height: 1.6;
+  margin: 0 0 22px;
+}
+.logout-confirm-desc b {
+  color: #1C1917;
+  font-weight: 600;
+}
+.logout-confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.logout-btn-cancel {
+  flex: 1;
+  background: #FAF8F5;
+  color: #1C1917;
+  border: 1px solid #E8E2D9;
+  padding: 11px 16px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.logout-btn-cancel:hover {
+  background: #F4EFEA;
+  border-color: #D6CEC3;
+}
+.logout-btn-confirm {
+  flex: 1;
+  background: #B91C1C;
+  color: #FFFFFF;
+  border: none;
+  padding: 11px 16px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition: background 0.15s;
+}
+.logout-btn-confirm:hover {
+  background: #991B1B;
 }
 
 `;
