@@ -27,6 +27,9 @@ const TRACKING_STEPS = [
 export default function CustomerOrders({
   currentUser,
   orders = [],
+  loading = false,
+  error = "",
+  onRetry,
   shopInfo,
   onBackToStore,
   onOpenBag,
@@ -74,43 +77,16 @@ export default function CustomerOrders({
     } catch (e) { }
   };
 
-  // Filter orders for current logged in user (or fallback to device session orders)
+  // Orders come directly from GET /api/orders/my (already scoped to the logged-in buyer)
   const userOrders = useMemo(() => {
-    let list = [...orders];
-
-    if (currentUser) {
-      const uPhone = (currentUser.phone || "").replace(/\D/g, "");
-      const uEmail = (currentUser.email || "").toLowerCase();
-      const uName = (currentUser.name || "").toLowerCase();
-      const uId = currentUser.id;
-
-      list = list.filter((o) => {
-        if (o.userId && uId && o.userId === uId) return true;
-        if (o.customerPhone) {
-          const oPhone = String(o.customerPhone).replace(/\D/g, "");
-          if (uPhone && (oPhone.includes(uPhone) || uPhone.includes(oPhone))) return true;
-        }
-        if (o.customerEmail && uEmail && o.customerEmail.toLowerCase() === uEmail) return true;
-        if (o.customerName && uName && o.customerName.toLowerCase() === uName) return true;
-        // If it's an inquiry generated during this user session without specific phone match
-        return false;
-      });
-
-      // If user has no specific matched order in localStorage yet, display all orders so they can preview/test
-      if (list.length === 0 && orders.length > 0) {
-        list = [...orders];
-      }
-    }
-
-    // Sort newest first
+    const list = [...orders];
     list.sort((a, b) => {
-      const timeA = new Date(a.date).getTime() || 0;
-      const timeB = new Date(b.date).getTime() || 0;
+      const timeA = new Date(a.createdAt || a.date).getTime() || 0;
+      const timeB = new Date(b.createdAt || b.date).getTime() || 0;
       return timeB - timeA;
     });
-
     return list;
-  }, [orders, currentUser]);
+  }, [orders]);
 
   // Status counters for summary boxes
   const totalOrdersCount = userOrders.length;
@@ -1141,8 +1117,40 @@ export default function CustomerOrders({
           </div>
         </div>
 
-        {/* Orders List */}
-        {displayedOrders.length === 0 ? (
+        {/* Orders List / Loading / Error / Empty */}
+        {!currentUser ? (
+          <div className="orders-empty-state">
+            <div className="orders-empty-icon">
+              <IconUser size={34} />
+            </div>
+            <h3 className="orders-empty-title">Sign in to view your orders</h3>
+            <p className="orders-empty-sub">
+              Please log in to your account to view your placed orders and live dispatch tracking.
+            </p>
+            <button
+              type="button"
+              className="orders-empty-cta"
+              onClick={() => onOpenAuth && onOpenAuth("login")}
+            >
+              Sign In
+            </button>
+          </div>
+        ) : loading ? (
+          <div className="orders-empty-state">
+            <h3 className="orders-empty-title">Loading your orders...</h3>
+            <p className="orders-empty-sub">Fetching live order and tracking updates from the server.</p>
+          </div>
+        ) : error ? (
+          <div className="orders-empty-state">
+            <h3 className="orders-empty-title">Could not load orders</h3>
+            <p className="orders-empty-sub" style={{ color: "#991B1B" }}>{error}</p>
+            {onRetry && (
+              <button type="button" className="orders-empty-cta" onClick={onRetry}>
+                Retry
+              </button>
+            )}
+          </div>
+        ) : displayedOrders.length === 0 ? (
           <div className="orders-empty-state">
             <div className="orders-empty-icon">
               <IconPackage size={34} />

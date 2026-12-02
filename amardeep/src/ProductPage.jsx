@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import api from "./api.js";
 import {
   IconTruck,
   IconQuality,
@@ -18,7 +19,8 @@ import {
 } from "./Icons.jsx";
 
 export default function ProductPage({
-  product,
+  product: initialProduct,
+  productId,
   products = [],
   shopInfo,
   onBack,
@@ -32,6 +34,10 @@ export default function ProductPage({
   onOpenAuth,
   onOpenAdmin,
 }) {
+  const targetId = productId || initialProduct?._id || initialProduct?.id;
+  const [product, setProduct] = useState(initialProduct || null);
+  const [loading, setLoading] = useState(!initialProduct && Boolean(targetId));
+  const [error, setError] = useState("");
   const [qty, setQty] = useState(1);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [addedNotice, setAddedNotice] = useState(false);
@@ -46,6 +52,57 @@ export default function ProductPage({
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
 
+  const fetchProduct = useCallback(async () => {
+    if (!targetId) return;
+    setLoading((prev) => prev || !initialProduct);
+    setError("");
+    try {
+      const fresh = await api.getProductById(targetId);
+      setProduct(fresh);
+    } catch (err) {
+      if (!initialProduct) {
+        setError(err.message || "Failed to load product details.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [targetId, initialProduct]);
+
+  useEffect(() => {
+    if (initialProduct) {
+      setProduct(initialProduct);
+      setLoading(false);
+      setError("");
+    }
+    fetchProduct();
+  }, [targetId, initialProduct, fetchProduct]);
+
+  // Extract product variants or synthesize fallback
+  const variants = React.useMemo(() => {
+    if (!product) return [];
+    if (Array.isArray(product?.variants) && product.variants.length > 0) {
+      return product.variants;
+    }
+    return [
+      {
+        id: `${product?.code || product?.id || "ADH"}-v1`,
+        color: product?.color || "Standard",
+        price: Number(product?.price) || 0,
+        stock: product?.stock !== undefined ? Number(product.stock) : (product?.inStock !== false ? 25 : 0),
+        image: product?.image || "/images/1.jpeg",
+      },
+    ];
+  }, [product]);
+
+  const [selectedVariantId, setSelectedVariantId] = useState(variants[0]?.id);
+
+  // Sync selected variant on product change
+  useEffect(() => {
+    if (variants.length > 0) {
+      setSelectedVariantId(variants[0].id);
+    }
+  }, [product?.id, variants]);
+
   // Scroll to top when product changes & reset zoom
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -56,7 +113,7 @@ export default function ProductPage({
     setLightboxOpen(false);
     setLightboxZoom(1.5);
     setLightboxPan({ x: 0, y: 0 });
-  }, [product?.id]);
+  }, [product?.id, targetId]);
 
   // Keyboard navigation for Lightbox (Esc to close, +/- to zoom)
   useEffect(() => {
@@ -81,9 +138,38 @@ export default function ProductPage({
     setZoomCoords({ x, y });
   };
 
+  if (loading && !product) {
+    return (
+      <div className="product-page-empty" style={{ minHeight: "60vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px", textAlign: "center" }}>
+        <style>{productPageStyles}</style>
+        <h2>Loading Dupatta Details...</h2>
+        <p>Please wait while we fetch product information.</p>
+      </div>
+    );
+  }
+
+  if (error && !product) {
+    return (
+      <div className="product-page-empty" style={{ minHeight: "60vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px", textAlign: "center" }}>
+        <style>{productPageStyles}</style>
+        <h2>Unable to Load Product</h2>
+        <p style={{ color: "#991B1B", marginBottom: "16px" }}>{error}</p>
+        <div style={{ display: "flex", gap: "10px" }}>
+          <button type="button" className="back-btn" onClick={fetchProduct}>
+            Retry
+          </button>
+          <button type="button" className="back-btn" onClick={onBack}>
+            Back to Catalog
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!product) {
     return (
-      <div className="product-page-empty">
+      <div className="product-page-empty" style={{ minHeight: "60vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px", textAlign: "center" }}>
+        <style>{productPageStyles}</style>
         <h2>Product Not Found</h2>
         <p>The requested dupatta is not available or has been moved.</p>
         <button type="button" className="back-btn" onClick={onBack}>
@@ -111,31 +197,6 @@ export default function ProductPage({
           ...relatedProducts,
           ...products.filter((p) => p.id !== product.id && !relatedProducts.some((r) => r.id === p.id)),
         ].slice(0, 4);
-
-  // Extract product variants or synthesize fallback
-  const variants = React.useMemo(() => {
-    if (Array.isArray(product?.variants) && product.variants.length > 0) {
-      return product.variants;
-    }
-    return [
-      {
-        id: `${product?.code || product?.id || "ADH"}-v1`,
-        color: product?.color || "Standard",
-        price: Number(product?.price) || 0,
-        stock: product?.stock !== undefined ? Number(product.stock) : (product?.inStock !== false ? 25 : 0),
-        image: product?.image || "/images/1.jpeg",
-      },
-    ];
-  }, [product]);
-
-  const [selectedVariantId, setSelectedVariantId] = useState(variants[0]?.id);
-
-  // Sync selected variant on product change
-  useEffect(() => {
-    if (variants.length > 0) {
-      setSelectedVariantId(variants[0].id);
-    }
-  }, [product?.id, variants]);
 
   const currentVariant = variants.find((v) => v.id === selectedVariantId) || variants[0];
   const activePrice = Number(currentVariant?.price) || Number(product?.price) || 0;
