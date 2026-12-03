@@ -1,9 +1,16 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import AdminDashboard from "./AdminDashboard.jsx";
 import AuthModal from "./AuthModal.jsx";
 import ProductPage from "./ProductPage.jsx";
 import BuyerView from "./BuyerView.jsx";
 import CustomerOrders from "./CustomerOrders.jsx";
+import api, {
+  getStoredAuthUser,
+  getAuthToken,
+  setAuthSession,
+  clearAuthSession,
+  sanitizeUser,
+} from "./api.js";
 import {
   IconSearch,
   IconBag,
@@ -667,51 +674,6 @@ const TESTIMONIALS = [
 
 const inr = (n) => "₹" + n.toLocaleString("en-IN");
 
-const getStoredProducts = () => {
-  try {
-    const saved = localStorage.getItem("adh_products");
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      const initialMap = new Map(INITIAL_PRODUCTS.map((p) => [p.id, p]));
-      let hadMigration = false;
-
-      const merged = parsed.map((p) => {
-        const init = initialMap.get(p.id);
-        if (!p.variants || !Array.isArray(p.variants) || p.variants.length === 0) {
-          hadMigration = true;
-        }
-        if (init) {
-          const combined = {
-            ...init,
-            ...p,
-            color: p.color || init.color,
-            image: init.image || p.image,
-            description: p.description || init.description,
-            variants: p.variants || init.variants,
-          };
-          return migrateProductWithVariants(combined);
-        }
-        return migrateProductWithVariants(p);
-      });
-
-      INITIAL_PRODUCTS.forEach((init) => {
-        if (!merged.some((p) => p.id === init.id)) {
-          merged.push(init);
-          hadMigration = true;
-        }
-      });
-
-      if (hadMigration) {
-        try {
-          localStorage.setItem("adh_products", JSON.stringify(merged));
-        } catch { }
-      }
-      return merged;
-    }
-  } catch (e) { }
-  return INITIAL_PRODUCTS;
-};
-
 const getStoredShopInfo = () => {
   try {
     const saved = localStorage.getItem("adh_shop_info");
@@ -720,19 +682,16 @@ const getStoredShopInfo = () => {
   return INITIAL_SHOP;
 };
 
-const getStoredUser = () => {
-  try {
-    const saved = localStorage.getItem("adh_current_user");
-    if (saved) return JSON.parse(saved);
-  } catch (e) { }
-  return null;
-};
+const getStoredUser = () => getStoredAuthUser();
 
 export default function App() {
   const [view, setView] = useState(() => {
     try {
       const p = (window.location.pathname || "").replace(/\/$/, "");
-      if (p === "/admin" || p.startsWith("/admin/")) return "admin";
+      if (p === "/admin" || p.startsWith("/admin/")) {
+        const stored = getStoredUser();
+        return stored?.role === "admin" ? "admin" : "store";
+      }
       if (p === "/account/order" || p === "/account/orders" || p === "/orders" || p === "/my-orders") return "orders";
       if (p === "/account" || p === "/buyer") {
         return window.history.state?.view === "store" ? "store" : "buyer";
@@ -750,26 +709,18 @@ export default function App() {
     } catch { }
     return "store";
   });
-  const [orders, setOrders] = useState(() => {
+  const [orders, setOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState("");
+  const [placingOrder, setPlacingOrder] = useState(false);
+  const [orderPlaceError, setOrderPlaceError] = useState("");
+  const [selectedProductId, setSelectedProductId] = useState(() => {
     try {
-      const stored = localStorage.getItem("adh_orders");
-      if (stored) return JSON.parse(stored);
-    } catch (e) { }
-    return [];
+      const p = (window.location.pathname || "").replace(/\/$/, "");
+      if (p.startsWith("/product/")) return decodeURIComponent(p.replace("/product/", ""));
+    } catch { }
+    return null;
   });
-
-  // Sync orders whenever view changes or storage updates
-  useEffect(() => {
-    const syncOrders = () => {
-      try {
-        const stored = localStorage.getItem("adh_orders");
-        if (stored) setOrders(JSON.parse(stored));
-      } catch (e) { }
-    };
-    syncOrders();
-    window.addEventListener("storage", syncOrders);
-    return () => window.removeEventListener("storage", syncOrders);
-  }, [view]);
   const [adminTab, setAdminTab] = useState(() => {
     try {
       const p = (window.location.pathname || "").replace(/\/$/, "");
@@ -811,7 +762,9 @@ export default function App() {
     } catch { }
     return null;
   });
-  const [products, setProducts] = useState(getStoredProducts);
+  const [products, setProducts] = useState([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [productsError, setProductsError] = useState("");
   const [shopInfo, setShopInfo] = useState(getStoredShopInfo);
   const [selectedProduct, setSelectedProduct] = useState(null);
 
@@ -828,6 +781,80 @@ export default function App() {
   const [authMode, setAuthMode] = useState("login"); // 'login' | 'register'
   const [authPrefillEmail, setAuthPrefillEmail] = useState("");
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+
+  // Load products from backend API
+  const fetchProducts = useCallback(async () => {
+    setProductsLoading(true);
+    setProductsError("");
+    try {
+      const list = await api.getProducts();
+      setProducts(list);
+    } catch (err) {
+      setProductsError(err.message || "Failed to load products from server.");
+    } finally {
+      setProductsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchProducts();
+  }, [fetchProducts]);
+
+  // Verify stored JWT session on initial load
+  useEffect(() => {
+    const token = getAuthToken();
+    if (!token) return;
+    let cancelled = false;
+    api
+      .me()
+      .then((res) => {
+        if (!cancelled && res?.user) {
+          const safe = sanitizeUser(res.user);
+          setCurrentUser(safe);
+          setAuthSession(token, safe);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled && (err.status === 401 || err.status === 403)) {
+          clearAuthSession();
+          setCurrentUser(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Load current buyer's orders from backend API
+  const fetchMyOrders = useCallback(async () => {
+    const token = getAuthToken();
+    const user = currentUser || getStoredUser();
+    if (!token || !user) {
+      setOrders([]);
+      setOrdersError("");
+      setOrdersLoading(false);
+      return;
+    }
+    setOrdersLoading(true);
+    setOrdersError("");
+    try {
+      const list = await api.getMyOrders();
+      setOrders(list);
+    } catch (err) {
+      setOrdersError(err.message || "Failed to load your orders.");
+    } finally {
+      setOrdersLoading(false);
+    }
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (currentUser && (view === "orders" || view === "buyer")) {
+      fetchMyOrders();
+    } else if (!currentUser) {
+      setOrders([]);
+      setOrdersError("");
+    }
+  }, [currentUser, view, fetchMyOrders]);
 
   // URL Routing & Navigation Helper
   const navigate = (path, replace = false, stateObj = null) => {
@@ -992,16 +1019,15 @@ export default function App() {
       setOpen(false);
       setMenuOpen(true);
     } else if (cleanPath === "/admin" || cleanPath.startsWith("/admin/")) {
-      const adminUser = {
-        id: "admin-1",
-        name: "Amardeep Admin",
-        email: "admin@amardeep.in",
-        phone: "+919998350609",
-        role: "admin",
-        businessName: "Amardeep Dupatta House (Surat)",
-      };
-      setCurrentUser(adminUser);
-      localStorage.setItem("adh_current_user", JSON.stringify(adminUser));
+      const effectiveUser = currentUser || getStoredUser();
+      if (!effectiveUser || effectiveUser.role !== "admin") {
+        setView("store");
+        setAuthMode("login");
+        setAuthOpen(true);
+        setOpen(false);
+        setMenuOpen(false);
+        return;
+      }
 
       const tabSuffix = cleanPath.replace(/^\/admin\/?/, "").toLowerCase();
       let targetTab = "overview";
@@ -1061,16 +1087,17 @@ export default function App() {
     } else if (cleanPath.startsWith("/product/")) {
       setOpen(false);
       setMenuOpen(false);
-      const idStr = cleanPath.replace("/product/", "");
-      const id = parseInt(idStr, 10);
-      const prod = products.find((p) => p.id === id || String(p.code).toLowerCase() === idStr.toLowerCase());
-      if (prod) {
-        setSelectedProduct(prod);
-        setView("product");
-        setAuthOpen(false);
-      } else {
-        setView("store");
-      }
+      const idStr = decodeURIComponent(cleanPath.replace("/product/", "")).trim();
+      setSelectedProductId(idStr);
+      const prod = products.find(
+        (p) =>
+          String(p.id) === idStr ||
+          String(p._id) === idStr ||
+          String(p.code || "").toLowerCase() === idStr.toLowerCase()
+      );
+      setSelectedProduct(prod || null);
+      setView("product");
+      setAuthOpen(false);
     } else if (cleanPath === "/sale") {
       setOpen(false);
       setMenuOpen(false);
@@ -1113,14 +1140,16 @@ export default function App() {
 
   const openProductPage = (product) => {
     setSelectedProduct(product);
+    setSelectedProductId(product?._id || product?.id || product?.code || null);
     setView("product");
     setActiveModal(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
-    navigate(`/product/${product.id}`);
+    navigate(`/product/${encodeURIComponent(product?._id || product?.id || product?.code)}`);
   };
 
   const closeProductPage = () => {
     setSelectedProduct(null);
+    setSelectedProductId(null);
     goToStorefront();
   };
 
@@ -1664,14 +1693,17 @@ export default function App() {
     }
   };
 
-  const handleLoginSuccess = (user) => {
-    setCurrentUser(user);
-    localStorage.setItem("adh_current_user", JSON.stringify(user));
+  const handleLoginSuccess = (user, token) => {
+    const safeUser = sanitizeUser(user);
+    setCurrentUser(safeUser);
+    if (token) {
+      setAuthSession(token, safeUser);
+    }
     setAuthOpen(false);
     setAuthPrefillEmail("");
 
     // URL changes automatically based on role:
-    if (user.role === "admin") {
+    if (safeUser.role === "admin") {
       setView("admin");
       navigate("/admin");
     } else {
@@ -1687,23 +1719,16 @@ export default function App() {
   const confirmLogout = () => {
     setLogoutConfirmOpen(false);
     setCurrentUser(null);
-    localStorage.removeItem("adh_current_user");
+    setOrders([]);
+    clearAuthSession();
     setView("store");
     navigate("/", false, { view: "store" });
   };
 
   const handleOpenAdmin = (tab = "overview") => {
     if (!currentUser || currentUser.role !== "admin") {
-      const adminUser = {
-        id: "admin-1",
-        name: "Amardeep Admin",
-        email: "admin@amardeep.in",
-        phone: "+919998350609",
-        role: "admin",
-        businessName: "Amardeep Dupatta House (Surat)",
-      };
-      setCurrentUser(adminUser);
-      localStorage.setItem("adh_current_user", JSON.stringify(adminUser));
+      openAuth("login");
+      return;
     }
     setAdminTab(tab);
     setView("admin");
@@ -1730,48 +1755,56 @@ export default function App() {
     return `https://wa.me/${shopInfo.whatsapp}?text=${encodeURIComponent(text)}`;
   };
 
-  const recordBagOrder = () => {
+  const submitBagOrderToApi = async (notesText = "Order placed from online bag") => {
+    if (lines.length === 0) return null;
+    const payload = {
+      items: lines.map((l) => ({
+        product: l._id || l.id,
+        code: l.code,
+        name: l.name,
+        qty: l.qty,
+        price: l.price,
+        color: l.color || "",
+        fabric: l.fabric || "",
+        cut: l.cut || "2.25m",
+        image: l.image || "/images/1.jpeg",
+      })),
+      payment: "COD / Pending Verification",
+      notes: notesText,
+    };
+    const created = await api.createOrder(payload);
+    setOrders((prev) => [created, ...prev]);
+    return created;
+  };
+
+  const handlePlaceOrder = async () => {
     if (lines.length === 0) return;
+    setOrderPlaceError("");
+
+    if (!currentUser || !getAuthToken()) {
+      setOrderPlaceError("Please sign in to place your order.");
+      setOpen(false);
+      openAuth("login");
+      return;
+    }
+
+    setPlacingOrder(true);
     try {
-      const stored = localStorage.getItem("adh_orders");
-      const existing = stored ? JSON.parse(stored) : [];
-      const newOrder = {
-        id: "ORD-" + Math.floor(100000 + Math.random() * 900000),
-        date: new Date().toLocaleDateString("en-IN", {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-        customerName: currentUser ? currentUser.name : "Website Guest Buyer",
-        customerPhone: currentUser?.phone || shopInfo.whatsapp,
-        customerEmail: currentUser?.email || "",
-        businessName: currentUser?.businessName || "Retail Inquiry",
-        userId: currentUser ? currentUser.id : null,
-        items: lines.map((l) => ({
-          id: l.id,
-          code: l.code,
-          name: l.name,
-          qty: l.qty,
-          price: l.price,
-          fabric: l.fabric,
-          cut: l.cut,
-          image: l.image || (l.images && l.images[0]) || "/images/1.jpeg",
-        })),
-        totalItems: count,
-        totalAmount: total,
-        payment: "COD / Pending Verification",
-        status: "Placed",
-        courier: "",
-        trackingId: "",
-        expected: "",
-        notes: "Inquiry generated from online Bag",
-      };
-      const updated = [newOrder, ...existing];
-      localStorage.setItem("adh_orders", JSON.stringify(updated));
-      setOrders(updated);
-    } catch (e) { }
+      await submitBagOrderToApi("Order placed via online checkout");
+      setBag({});
+      setOpen(false);
+      setView("orders");
+      navigate("/account/order");
+    } catch (err) {
+      setOrderPlaceError(err.message || "Could not place order. Please try again.");
+    } finally {
+      setPlacingOrder(false);
+    }
+  };
+
+  const recordBagOrder = () => {
+    if (lines.length === 0 || !currentUser || !getAuthToken()) return;
+    submitBagOrderToApi("Order inquiry placed via WhatsApp").catch(() => { });
   };
 
   const itemWhatsAppLink = (p) => {
@@ -2286,6 +2319,40 @@ export default function App() {
                 <b>{inr(total)}</b>
               </div>
 
+              {orderPlaceError && (
+                <div
+                  role="alert"
+                  style={{
+                    background: "#FEF2F2",
+                    border: "1px solid #FECACA",
+                    color: "#991B1B",
+                    padding: "8px 10px",
+                    borderRadius: "6px",
+                    fontSize: "12px",
+                    marginBottom: "10px",
+                  }}
+                >
+                  {orderPlaceError}
+                </div>
+              )}
+
+              <button
+                type="button"
+                className="bag-empty-cta-btn"
+                style={{ width: "100%", marginBottom: "8px", justifyContent: "center" }}
+                onClick={handlePlaceOrder}
+                disabled={placingOrder}
+              >
+                <IconPackage size={16} color="#FFFFFF" />
+                <span>
+                  {placingOrder
+                    ? "Placing Order..."
+                    : currentUser
+                      ? `Place Order (${count} ${count === 1 ? "item" : "items"})`
+                      : `Sign In & Place Order (${count})`}
+                </span>
+              </button>
+
               <a
                 className="bag-whatsapp-checkout-btn"
                 href={orderLink()}
@@ -2373,6 +2440,9 @@ export default function App() {
       <AdminDashboard
         products={products}
         setProducts={setProducts}
+        productsLoading={productsLoading}
+        productsError={productsError}
+        onRefreshProducts={fetchProducts}
         shopInfo={shopInfo}
         setShopInfo={setShopInfo}
         onClose={() => {
@@ -2410,6 +2480,9 @@ export default function App() {
         <CustomerOrders
           currentUser={currentUser}
           orders={orders}
+          loading={ordersLoading}
+          error={ordersError}
+          onRetry={fetchMyOrders}
           shopInfo={shopInfo}
           bagCount={count}
           onOpenBag={openBag}
@@ -2448,6 +2521,9 @@ export default function App() {
           currentUser={currentUser}
           shopInfo={shopInfo}
           orders={orders}
+          ordersLoading={ordersLoading}
+          ordersError={ordersError}
+          onRetryOrders={fetchMyOrders}
           bagCount={count}
           bagTotal={total}
           onOpenBag={openBag}
@@ -2481,12 +2557,13 @@ export default function App() {
   }
 
   // If viewing dedicated Product Page
-  if (view === "product" && selectedProduct) {
+  if (view === "product" && (selectedProduct || selectedProductId)) {
     return (
       <>
         <style>{css}</style>
         <ProductPage
           product={selectedProduct}
+          productId={selectedProductId || selectedProduct?._id || selectedProduct?.id}
           products={products}
           shopInfo={shopInfo}
           onBack={closeProductPage}
@@ -3739,8 +3816,21 @@ export default function App() {
 
           {/* Products Column */}
           <div className="products-column">
-            {/* Product Grid / Empty State */}
-            {shown.length === 0 ? (
+            {/* Product Grid / Loading / Error / Empty State */}
+            {productsLoading ? (
+              <div className="empty-results-box">
+                <h3>Loading Dupatta Catalog...</h3>
+                <p>Fetching the latest Surat weaves from the server.</p>
+              </div>
+            ) : productsError ? (
+              <div className="empty-results-box">
+                <h3>Could Not Load Products</h3>
+                <p style={{ color: "#991B1B" }}>{productsError}</p>
+                <button type="button" className="cta" onClick={fetchProducts}>
+                  Retry
+                </button>
+              </div>
+            ) : shown.length === 0 ? (
               <div className="empty-results-box">
                 <span className="empty-icon" style={{ display: "flex", justifyContent: "center", marginBottom: "8px" }}>
                   <IconSearch size={36} color="#94a3b8" />

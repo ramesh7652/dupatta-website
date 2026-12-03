@@ -16,6 +16,9 @@ export default function BuyerView({
   currentUser,
   shopInfo,
   orders = [],
+  ordersLoading = false,
+  ordersError = "",
+  onRetryOrders,
   bagCount,
   bagTotal,
   onOpenBag,
@@ -45,37 +48,14 @@ export default function BuyerView({
   };
 
   const userOrders = useMemo(() => {
-    let list = [...orders];
-    if (currentUser) {
-      const uPhone = (currentUser.phone || "").replace(/\D/g, "");
-      const uEmail = (currentUser.email || "").toLowerCase();
-      const uName = (currentUser.name || "").toLowerCase();
-      const uId = currentUser.id;
-
-      list = list.filter((o) => {
-        if (o.userId && uId && o.userId === uId) return true;
-        if (o.customerPhone) {
-          const oPhone = String(o.customerPhone).replace(/\D/g, "");
-          if (uPhone && (oPhone.includes(uPhone) || uPhone.includes(oPhone))) return true;
-        }
-        if (o.customerEmail && uEmail && o.customerEmail.toLowerCase() === uEmail) return true;
-        if (o.customerName && uName && o.customerName.toLowerCase() === uName) return true;
-        return false;
-      });
-
-      if (list.length === 0 && orders.length > 0) {
-        list = [...orders];
-      }
-    }
-
+    const list = [...orders];
     list.sort((a, b) => {
-      const timeA = new Date(a.date).getTime() || 0;
-      const timeB = new Date(b.date).getTime() || 0;
+      const timeA = new Date(a.createdAt || a.date).getTime() || 0;
+      const timeB = new Date(b.createdAt || b.date).getTime() || 0;
       return timeB - timeA;
     });
-
     return list;
-  }, [orders, currentUser]);
+  }, [orders]);
 
   const totalOrdersCount = userOrders.length;
   const onTheWayCount = userOrders.filter((o) => {
@@ -273,7 +253,22 @@ export default function BuyerView({
               </div>
             </div>
 
-            {recentOrders.length === 0 ? (
+            {ordersLoading ? (
+              <div className="buyer-orders-empty">
+                <h4>Loading your orders...</h4>
+                <p>Fetching your recent order history from the server.</p>
+              </div>
+            ) : ordersError ? (
+              <div className="buyer-orders-empty">
+                <h4>Could not load orders</h4>
+                <p style={{ color: "#991B1B" }}>{ordersError}</p>
+                {onRetryOrders && (
+                  <button type="button" className="btn-primary-buyer" onClick={onRetryOrders}>
+                    Retry
+                  </button>
+                )}
+              </div>
+            ) : recentOrders.length === 0 ? (
               <div className="buyer-orders-empty">
                 <div className="empty-orders-icon">
                   <IconPackage size={28} color="#C5A059" />

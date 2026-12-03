@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { IconCrown, IconUser, IconBoutique, IconClose } from "./Icons.jsx";
+import { IconClose } from "./Icons.jsx";
+import api, { setAuthSession, sanitizeUser } from "./api.js";
 
 export default function AuthModal({
   isOpen,
@@ -13,6 +14,7 @@ export default function AuthModal({
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     setMode(defaultMode);
@@ -21,12 +23,11 @@ export default function AuthModal({
   useEffect(() => {
     if (isOpen) {
       setError("");
+      setSuccess("");
+      setSubmitting(false);
       if (prefillEmail) {
         setEmailOrPhone(prefillEmail);
         setPassword("");
-        if (prefillEmail === "admin@amardeep.in") {
-          setSuccess("Admin sign-in: Enter your password (admin) to continue.");
-        }
       }
     }
   }, [isOpen, prefillEmail]);
@@ -45,127 +46,78 @@ export default function AuthModal({
   const [emailOrPhone, setEmailOrPhone] = useState("");
   const [phone, setPhone] = useState("");
   const [businessName, setBusinessName] = useState("");
-  const [role, setRole] = useState("buyer"); // 'buyer' | 'admin'
   const [password, setPassword] = useState("");
 
   if (!isOpen) return null;
 
-  // Helpers to get/save users
-  const getUsers = () => {
-    try {
-      const stored = localStorage.getItem("adh_users");
-      if (stored) return JSON.parse(stored);
-    } catch (e) { }
-    // Default admin user
-    return [
-      {
-        id: "admin-1",
-        name: "Amardeep Admin",
-        email: "admin@amardeep.in",
-        phone: "9998350609",
-        role: "admin",
-        password: "admin",
-        businessName: "Amardeep Dupatta House",
-      },
-      {
-        id: "user-1",
-        name: "Pooja Sharma",
-        email: "pooja@example.com",
-        phone: "9876543210",
-        role: "buyer",
-        password: "user123",
-        businessName: "Pooja Boutique",
-      },
-    ];
-  };
-
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setError("");
     setSuccess("");
 
-    const users = getUsers();
-    const query = emailOrPhone.trim().toLowerCase();
-    const user = users.find(
-      (u) =>
-        (u.email.toLowerCase() === query || u.phone === query) &&
-        u.password === password
-    );
-
-    if (!user) {
-      setError("Invalid credentials. Please verify your email or phone and password.");
+    const identifier = emailOrPhone.trim();
+    if (!identifier || !password) {
+      setError("Please enter your email or phone number and password.");
       return;
     }
 
-    setSuccess(`Welcome back, ${user.name}`);
-    setTimeout(() => {
-      onLoginSuccess(user);
-      onClose();
-    }, 600);
+    setSubmitting(true);
+    try {
+      const data = await api.login({
+        emailOrPhone: identifier,
+        password,
+      });
+
+      const safeUser = sanitizeUser(data.user);
+      setAuthSession(data.token, safeUser);
+      setSuccess(`Welcome back, ${safeUser.name}`);
+      setPassword("");
+
+      setTimeout(() => {
+        onLoginSuccess(safeUser, data.token);
+        onClose();
+      }, 350);
+    } catch (err) {
+      setError(err.message || "Invalid credentials. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleRegister = (e) => {
+  const handleRegister = async (e) => {
     e.preventDefault();
     setError("");
     setSuccess("");
 
-    if (!name.trim() || !emailOrPhone.trim() || !password.trim()) {
+    if (!name.trim() || (!emailOrPhone.trim() && !phone.trim()) || !password) {
       setError("Please fill in all required fields.");
       return;
     }
 
-    const users = getUsers();
-    const query = emailOrPhone.trim().toLowerCase();
+    setSubmitting(true);
+    try {
+      const data = await api.register({
+        name: name.trim(),
+        email: emailOrPhone.trim() || undefined,
+        phone: phone.trim() || undefined,
+        businessName: businessName.trim() || undefined,
+        password,
+      });
 
-    // Check if exists
-    const exists = users.some(
-      (u) =>
-        u.email.toLowerCase() === query ||
-        (u.phone && u.phone === phone.trim())
-    );
-
-    if (exists) {
-      setError("An account with this email or phone already exists. Please log in.");
-      return;
-    }
-
-    const newUser = {
-      id: "user-" + Date.now(),
-      name: name.trim(),
-      email: query.includes("@") ? query : `${query}@amardeep.local`,
-      phone: phone.trim() || (query.match(/^\d+$/) ? query : ""),
-      businessName: businessName.trim() || "Retail Buyer",
-      role: "buyer",
-      password: password,
-    };
-
-    const updatedUsers = [...users, newUser];
-    localStorage.setItem("adh_users", JSON.stringify(updatedUsers));
-
-    setSuccess("Account registered successfully. Signing you in...");
-    setTimeout(() => {
-      onLoginSuccess(newUser);
-      onClose();
-    }, 800);
-  };
-
-  // Select Role Helper
-  const handleSelectRole = (asRole) => {
-    switchMode("login");
-    setError("");
-    if (asRole === "admin") {
-      setEmailOrPhone("admin@amardeep.in");
+      const safeUser = sanitizeUser(data.user);
+      setAuthSession(data.token, safeUser);
+      setSuccess("Account registered successfully. Signing you in...");
       setPassword("");
-      setSuccess("Admin account selected. Enter password (admin) to continue.");
-    } else {
-      setEmailOrPhone("pooja@example.com");
-      setPassword("");
-      setSuccess("Wholesale buyer account selected. Enter password (user123) to continue.");
+
+      setTimeout(() => {
+        onLoginSuccess(safeUser, data.token);
+        onClose();
+      }, 450);
+    } catch (err) {
+      setError(err.message || "Registration failed. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
-    setTimeout(() => {
-      const pwdInput = document.getElementById("auth-pwd-input");
-      if (pwdInput) pwdInput.focus();
-    }, 60);
   };
 
   return (
@@ -216,10 +168,11 @@ export default function AuthModal({
               <input
                 id="auth-email-input"
                 type="text"
-                placeholder="e.g. admin@amardeep.in or 9998350609"
+                placeholder="Enter your email or phone number"
                 value={emailOrPhone}
                 onChange={(e) => setEmailOrPhone(e.target.value)}
                 autoComplete="username"
+                disabled={submitting}
                 required
               />
             </div>
@@ -234,6 +187,7 @@ export default function AuthModal({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="current-password"
+                  disabled={submitting}
                   required
                 />
                 <button
@@ -244,27 +198,11 @@ export default function AuthModal({
                   {showPassword ? "Hide" : "Show"}
                 </button>
               </div>
-              <div className="hint-row">
-                <small>Demo admin password: <b>admin</b></small>
-              </div>
             </div>
 
-            <button type="submit" className="auth-submit">
-              Sign In to Account
+            <button type="submit" className="auth-submit" disabled={submitting}>
+              {submitting ? "Signing In..." : "Sign In to Account"}
             </button>
-
-            <div className="auth-admin-row">
-              <span className="auth-admin-sep">or</span>
-              <button
-                type="button"
-                className="auth-admin-portal-btn"
-                onClick={() => handleSelectRole("admin")}
-                title="Fill Admin login email"
-              >
-                <IconCrown size={15} color="#C5A059" />
-                <span>Fill Store Admin Credentials</span>
-              </button>
-            </div>
           </form>
         ) : (
           <form onSubmit={handleRegister} className="auth-form">
@@ -338,8 +276,8 @@ export default function AuthModal({
               </div>
             </div>
 
-            <button type="submit" className="auth-submit">
-              Complete Registration
+            <button type="submit" className="auth-submit" disabled={submitting}>
+              {submitting ? "Creating Account..." : "Complete Registration"}
             </button>
           </form>
         )}
