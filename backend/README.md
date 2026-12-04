@@ -57,6 +57,7 @@ The API listens on `http://localhost:5000` with CORS enabled for `http://localho
 | `POST` | `/api/auth/register` | Public | Register a new `buyer` account (returns JWT) |
 | `POST` | `/api/auth/login` | Public | Login with email **or** phone + password (returns JWT) |
 | `GET` | `/api/auth/me` | Auth | Get currently authenticated user profile |
+| `PATCH` | `/api/auth/password` | Auth | Change password (and optional email) with current password verification |
 | `GET` | `/api/products` | Public | List products (`?category=`, `?search=`, `?inStock=`) |
 | `GET` | `/api/products/:id` | Public | Get single product by MongoDB `_id` or `code` |
 | `POST` | `/api/products` | Admin | Create a product |
@@ -66,3 +67,9 @@ The API listens on `http://localhost:5000` with CORS enabled for `http://localho
 | `GET` | `/api/orders/my` | Auth | Get logged-in buyer's own orders |
 | `GET` | `/api/orders` | Admin | Get all orders (`?status=`) |
 | `PATCH` | `/api/orders/:id/status` | Admin | Update order status (`Placed`, `Packed`, `Shipped`, `Out for delivery`, `Delivered`) & append to `statusHistory` |
+| `DELETE` | `/api/orders/:id` | Admin | Delete an order |
+| `GET` | `/api/users` | Admin | List all registered users / buyers |
+| `POST` | `/api/users` | Admin | Register a new buyer/user account |
+| `DELETE` | `/api/users/:id` | Admin | Delete a buyer account |
+| `GET` | `/api/settings` | Public | Read store showroom settings |
+| `PUT` | `/api/settings` | Admin | Update store showroom settings |

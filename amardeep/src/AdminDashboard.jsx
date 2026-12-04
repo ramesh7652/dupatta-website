@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import api from "./api.js";
+import api, { getAuthToken, setAuthSession, sanitizeUser } from "./api.js";
 import {
   IconPackage,
   IconOrders,
@@ -186,8 +186,13 @@ export default function AdminDashboard({
     fetchAdminOrders();
   }, [fetchAdminOrders]);
 
-  // Customers tab is Coming soon (no localStorage user/password storage)
-  const [users] = useState([]);
+  // Users / Customers State (loaded from GET /api/users)
+  const [users, setUsers] = useState([]);
+  const [usersLoading, setUsersLoading] = useState(true);
+  const [usersError, setUsersError] = useState("");
+  const [savingCustomer, setSavingCustomer] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
   const [customerSearch, setCustomerSearch] = useState("");
   const [newCustomerModal, setNewCustomerModal] = useState(false);
   const [newCustomerData, setNewCustomerData] = useState({
@@ -196,7 +201,25 @@ export default function AdminDashboard({
     email: "",
     businessName: "",
     role: "buyer",
+    password: "",
   });
+
+  const fetchAdminUsers = useCallback(async () => {
+    setUsersLoading(true);
+    setUsersError("");
+    try {
+      const list = await api.getUsers();
+      setUsers(list);
+    } catch (err) {
+      setUsersError(err.message || "Failed to load customers from server.");
+    } finally {
+      setUsersLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAdminUsers();
+  }, [fetchAdminUsers]);
 
   // Parse initial route on load / refresh (e.g. /admin/products/new, /admin/products/add, /admin/products/edit/:id)
   const getInitialProductModalState = () => {
@@ -343,8 +366,13 @@ export default function AdminDashboard({
 
   // Settings Form State
   const [settingsData, setSettingsData] = useState({ ...shopInfo });
+  useEffect(() => {
+    setSettingsData({ ...shopInfo });
+  }, [shopInfo]);
+
   const [adminSecurityData, setAdminSecurityData] = useState({
     email: "admin@amardeep.in",
+    currentPassword: "",
     newPassword: "",
     confirmPassword: "",
   });
@@ -733,28 +761,138 @@ export default function AdminDashboard({
     }
   };
 
-  // Secondary admin actions (Coming soon — backend endpoints not yet enabled)
-  const handleDeleteOrder = () => {
-    showToast("Delete Order is coming soon.");
+  // Delete Order via DELETE /api/orders/:id
+  const handleDeleteOrder = async (order) => {
+    const targetId = order._id || order.id;
+    const displayId = order.id || order.orderNumber || targetId;
+    if (!window.confirm(`Delete order ${displayId}? This cannot be undone.`)) return;
+    setUpdatingOrderId(targetId);
+    try {
+      await api.deleteOrder(targetId);
+      setOrders((prev) => prev.filter((o) => (o._id || o.id) !== targetId));
+      showToast(`Deleted order ${displayId}`);
+    } catch (err) {
+      showToast(err.message || `Failed to delete order ${displayId}`);
+    } finally {
+      setUpdatingOrderId(null);
+    }
   };
 
-  const handleSaveSettings = (e) => {
+  // Save Store Settings via PUT /api/settings
+  const handleSaveSettings = async (e) => {
     e.preventDefault();
-    showToast("Store Settings sync is coming soon.");
+    setSavingSettings(true);
+    try {
+      const saved = await api.updateSettings(settingsData);
+      if (saved) {
+        setShopInfo((prev) => ({ ...prev, ...saved }));
+        setSettingsData((prev) => ({ ...prev, ...saved }));
+        try {
+          localStorage.setItem("adh_shop_info", JSON.stringify(saved));
+        } catch { }
+      }
+      showToast("Store configuration saved to database");
+    } catch (err) {
+      showToast(err.message || "Failed to save store settings");
+    } finally {
+      setSavingSettings(false);
+    }
   };
 
-  const handleSaveAdminSecurity = (e) => {
+  // Update Admin Password & Email via PATCH /api/auth/password (never stored in localStorage)
+  const handleSaveAdminSecurity = async (e) => {
     e.preventDefault();
-    showToast("Change Password is coming soon.");
+    if (!adminSecurityData.currentPassword) {
+      showToast("Please enter your current password.");
+      return;
+    }
+    if (!adminSecurityData.newPassword || adminSecurityData.newPassword.length < 6) {
+      showToast("New password must be at least 6 characters.");
+      return;
+    }
+    if (adminSecurityData.newPassword !== adminSecurityData.confirmPassword) {
+      showToast("New passwords do not match. Please re-enter.");
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      const res = await api.changePassword({
+        currentPassword: adminSecurityData.currentPassword,
+        newPassword: adminSecurityData.newPassword,
+        email: adminSecurityData.email.trim() || undefined,
+      });
+      if (res?.user) {
+        const token = getAuthToken();
+        if (token) setAuthSession(token, sanitizeUser(res.user));
+        setUsers((prev) =>
+          prev.map((u) => (u.id === res.user.id ? sanitizeUser(res.user) : u))
+        );
+      }
+      setAdminSecurityData((prev) => ({
+        ...prev,
+        currentPassword: "",
+        newPassword: "",
+        confirmPassword: "",
+      }));
+      showToast("Admin password updated securely");
+    } catch (err) {
+      showToast(err.message || "Failed to update password");
+    } finally {
+      setSavingPassword(false);
+    }
   };
 
-  const handleAddCustomer = (e) => {
+  // Add Customer via POST /api/users
+  const handleAddCustomer = async (e) => {
     e.preventDefault();
-    showToast("Customer management is coming soon.");
+    if (!newCustomerData.name.trim() || (!newCustomerData.phone.trim() && !newCustomerData.email.trim())) {
+      alert("Name and phone or email are required.");
+      return;
+    }
+    if (!newCustomerData.password || newCustomerData.password.length < 6) {
+      alert("Password must be at least 6 characters.");
+      return;
+    }
+
+    setSavingCustomer(true);
+    try {
+      const created = await api.createUser({
+        name: newCustomerData.name.trim(),
+        phone: newCustomerData.phone.trim() || undefined,
+        email: newCustomerData.email.trim() || undefined,
+        businessName: newCustomerData.businessName.trim() || "Retail Boutique",
+        role: newCustomerData.role || "buyer",
+        password: newCustomerData.password,
+      });
+      setUsers((prev) => [created, ...prev]);
+      setNewCustomerModal(false);
+      setNewCustomerData({
+        name: "",
+        phone: "",
+        email: "",
+        businessName: "",
+        role: "buyer",
+        password: "",
+      });
+      showToast(`Registered buyer "${created.name}"`);
+    } catch (err) {
+      alert(err.message || "Failed to register customer.");
+    } finally {
+      setSavingCustomer(false);
+    }
   };
 
-  const handleDeleteCustomer = () => {
-    showToast("Customer management is coming soon.");
+  // Delete Customer via DELETE /api/users/:id
+  const handleDeleteCustomer = async (userId, userName) => {
+    if (!window.confirm(`Remove customer ${userName}?`)) return;
+    try {
+      await api.deleteUser(userId);
+      setUsers((prev) => prev.filter((u) => u.id !== userId));
+      showToast(`Removed customer ${userName}`);
+    } catch (err) {
+      showToast(err.message || `Failed to remove ${userName}`);
+    }
   };
 
   // Summary Metrics
@@ -1604,16 +1742,13 @@ export default function AdminDashboard({
                                 <button
                                   type="button"
                                   className="btn-delete-pro"
-                                  disabled
-                                  title="Delete Order — Coming soon"
-                                  style={{ opacity: 0.45, cursor: "not-allowed" }}
+                                  disabled={updatingOrderId === (o._id || o.id)}
+                                  onClick={() => handleDeleteOrder(o)}
+                                  title="Delete Order"
                                 >
                                   ✕
                                 </button>
                               </div>
-                              <small style={{ display: "block", fontSize: "10px", color: "#94A3B8", marginTop: "4px", textAlign: "right" }}>
-                                Delete order: Coming soon
-                              </small>
                             </td>
                           </tr>
                         );
@@ -1628,20 +1763,7 @@ export default function AdminDashboard({
           {/* TAB 4: CUSTOMERS DIRECTORY */}
           {activeTab === "customers" && (
             <div className="admin-panel">
-              <div
-                style={{
-                  background: "#FFFBEB",
-                  border: "1px solid #FDE68A",
-                  color: "#92400E",
-                  padding: "10px 14px",
-                  borderRadius: "6px",
-                  fontSize: "12.5px",
-                  marginBottom: "14px",
-                }}
-              >
-                <b>Coming soon:</b> Customer directory management will be connected once the backend users endpoint is added.
-              </div>
-              <div className="panel-topbar" style={{ opacity: 0.6 }}>
+              <div className="panel-topbar">
                 <div className="search-filter-box">
                   <input
                     type="text"
@@ -1649,11 +1771,10 @@ export default function AdminDashboard({
                     value={customerSearch}
                     onChange={(e) => setCustomerSearch(e.target.value)}
                     className="admin-input search-input"
-                    disabled
                   />
                 </div>
-                <button className="btn-primary" type="button" disabled style={{ cursor: "not-allowed" }} title="Coming soon">
-                  + Register New Buyer (Coming soon)
+                <button className="btn-primary" type="button" onClick={() => setNewCustomerModal(true)}>
+                  + Register New Buyer
                 </button>
               </div>
 
@@ -1670,11 +1791,96 @@ export default function AdminDashboard({
                     </tr>
                   </thead>
                   <tbody>
-                    <tr>
-                      <td colSpan="6" className="empty-table">
-                        Coming soon — customer accounts are managed via registration &amp; login API.
-                      </td>
-                    </tr>
+                    {usersLoading ? (
+                      <tr>
+                        <td colSpan="6" className="empty-table">
+                          Loading customers from server...
+                        </td>
+                      </tr>
+                    ) : usersError ? (
+                      <tr>
+                        <td colSpan="6" className="empty-table" style={{ color: "#991B1B" }}>
+                          <div>{usersError}</div>
+                          <button
+                            type="button"
+                            className="btn-primary"
+                            style={{ marginTop: "10px" }}
+                            onClick={fetchAdminUsers}
+                          >
+                            Retry
+                          </button>
+                        </td>
+                      </tr>
+                    ) : users.length === 0 ? (
+                      <tr>
+                        <td colSpan="6" className="empty-table">
+                          No registered customers yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      users
+                        .filter((u) => {
+                          const q = customerSearch.toLowerCase();
+                          return (
+                            (u.name || "").toLowerCase().includes(q) ||
+                            (u.phone && u.phone.includes(q)) ||
+                            (u.email && u.email.toLowerCase().includes(q)) ||
+                            (u.businessName && u.businessName.toLowerCase().includes(q))
+                          );
+                        })
+                        .map((u) => (
+                          <tr key={u.id}>
+                            <td>
+                              <b>{u.name}</b>
+                            </td>
+                            <td>
+                              <span>{u.businessName || "Retail Boutique"}</span>
+                            </td>
+                            <td>
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                                <IconPhone size={13} color="#C8963E" />
+                                <b>{u.phone || "N/A"}</b>
+                              </span>
+                            </td>
+                            <td>
+                              <small>{u.email || "—"}</small>
+                            </td>
+                            <td>
+                              <span className={`role-pill ${u.role}`}>
+                                {u.role === "admin" ? "Admin" : "Wholesale Buyer"}
+                              </span>
+                            </td>
+                            <td>
+                              <div className="action-buttons-pro">
+                                {u.phone && (
+                                  <a
+                                    href={`https://wa.me/${u.phone}?text=Hello%20${encodeURIComponent(u.name)},%20greetings%20from%20Amardeep%20Dupatta%20House,%20Surat!`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="action-btn-whatsapp-pro"
+                                    title="Chat on WhatsApp"
+                                  >
+                                    <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
+                                      <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L0 24l6.335-1.662c1.746.953 3.71 1.456 5.711 1.457h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
+                                    </svg>
+                                    <span>Chat</span>
+                                  </a>
+                                )}
+                                {u.role !== "admin" && (
+                                  <button
+                                    type="button"
+                                    className="btn-delete"
+                                    onClick={() => handleDeleteCustomer(u.id, u.name)}
+                                    title="Delete Customer"
+                                  >
+                                    Delete
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1685,176 +1891,178 @@ export default function AdminDashboard({
           {activeTab === "settings" && (
             <div className="admin-panel">
               {/* Part 1: Shop Configuration */}
-              <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "8px" }}>
-                <h3 className="section-title" style={{ margin: 0 }}>Store Configuration</h3>
-                <span style={{ fontSize: "11px", fontWeight: 600, background: "#FEF3C7", color: "#92400E", padding: "2px 8px", borderRadius: "12px" }}>
-                  Coming soon
-                </span>
-              </div>
-              <form onSubmit={handleSaveSettings} className="admin-form" style={{ opacity: 0.65 }}>
-                <fieldset disabled style={{ border: "none", padding: 0, margin: 0 }}>
+              <h3 className="section-title">Store Configuration</h3>
+              <form onSubmit={handleSaveSettings} className="admin-form">
+                <div className="form-grid">
+                  <div className="form-group">
+                    <label>Shop Name</label>
+                    <input
+                      type="text"
+                      className="admin-input"
+                      value={settingsData.name || ""}
+                      onChange={(e) =>
+                        setSettingsData({ ...settingsData, name: e.target.value })
+                      }
+                      required
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label>Official Slogan / Tagline</label>
+                    <input
+                      type="text"
+                      className="admin-input"
+                      value={settingsData.slogan || ""}
+                      onChange={(e) =>
+                        setSettingsData({ ...settingsData, slogan: e.target.value })
+                      }
+                      required
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label>WhatsApp Order Number (e.g. 919998350609)</label>
+                    <input
+                      type="text"
+                      className="admin-input"
+                      value={settingsData.whatsapp || ""}
+                      onChange={(e) =>
+                        setSettingsData({ ...settingsData, whatsapp: e.target.value })
+                      }
+                      required
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label>Display Phone Number</label>
+                    <input
+                      type="text"
+                      className="admin-input"
+                      value={settingsData.phoneDisplay || ""}
+                      onChange={(e) =>
+                        setSettingsData({ ...settingsData, phoneDisplay: e.target.value })
+                      }
+                      required
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label>GSTIN Number</label>
+                    <input
+                      type="text"
+                      className="admin-input"
+                      value={settingsData.gstin || ""}
+                      onChange={(e) =>
+                        setSettingsData({ ...settingsData, gstin: e.target.value })
+                      }
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label>Official Email</label>
+                    <input
+                      type="email"
+                      className="admin-input"
+                      value={settingsData.email || ""}
+                      onChange={(e) =>
+                        setSettingsData({ ...settingsData, email: e.target.value })
+                      }
+                    />
+                  </div>
+
+                  <div className="form-group full-width">
+                    <label>Shop Showroom Address</label>
+                    <textarea
+                      className="admin-textarea"
+                      rows="3"
+                      value={settingsData.address || ""}
+                      onChange={(e) =>
+                        setSettingsData({ ...settingsData, address: e.target.value })
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="form-actions">
+                  <button type="submit" className="btn-primary" disabled={savingSettings}>
+                    {savingSettings ? "Saving..." : "Save Store Information"}
+                  </button>
+                </div>
+              </form>
+
+              {/* Part 2: Admin Security & Password */}
+              <div className="security-section">
+                <h3 className="section-title" style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                  <IconLock size={18} color="#C8963E" /> Admin Account Security
+                </h3>
+                <p className="section-subtitle">
+                  Update your admin sign-in email and password securely in MongoDB.
+                </p>
+                <form onSubmit={handleSaveAdminSecurity} className="admin-form">
                   <div className="form-grid">
                     <div className="form-group">
-                      <label>Shop Name</label>
-                      <input
-                        type="text"
-                        className="admin-input"
-                        value={settingsData.name}
-                        onChange={(e) =>
-                          setSettingsData({ ...settingsData, name: e.target.value })
-                        }
-                        required
-                      />
-                    </div>
-
-                    <div className="form-group">
-                      <label>Official Slogan / Tagline</label>
-                      <input
-                        type="text"
-                        className="admin-input"
-                        value={settingsData.slogan}
-                        onChange={(e) =>
-                          setSettingsData({ ...settingsData, slogan: e.target.value })
-                        }
-                        required
-                      />
-                    </div>
-
-                    <div className="form-group">
-                      <label>WhatsApp Order Number (e.g. 919998350609)</label>
-                      <input
-                        type="text"
-                        className="admin-input"
-                        value={settingsData.whatsapp}
-                        onChange={(e) =>
-                          setSettingsData({ ...settingsData, whatsapp: e.target.value })
-                        }
-                        required
-                      />
-                    </div>
-
-                    <div className="form-group">
-                      <label>Display Phone Number</label>
-                      <input
-                        type="text"
-                        className="admin-input"
-                        value={settingsData.phoneDisplay}
-                        onChange={(e) =>
-                          setSettingsData({ ...settingsData, phoneDisplay: e.target.value })
-                        }
-                        required
-                      />
-                    </div>
-
-                    <div className="form-group">
-                      <label>GSTIN Number</label>
-                      <input
-                        type="text"
-                        className="admin-input"
-                        value={settingsData.gstin}
-                        onChange={(e) =>
-                          setSettingsData({ ...settingsData, gstin: e.target.value })
-                        }
-                      />
-                    </div>
-
-                    <div className="form-group">
-                      <label>Official Email</label>
+                      <label>Admin Login Email</label>
                       <input
                         type="email"
                         className="admin-input"
-                        value={settingsData.email}
+                        value={adminSecurityData.email}
                         onChange={(e) =>
-                          setSettingsData({ ...settingsData, email: e.target.value })
+                          setAdminSecurityData({ ...adminSecurityData, email: e.target.value })
                         }
+                        required
                       />
                     </div>
 
-                    <div className="form-group full-width">
-                      <label>Shop Showroom Address</label>
-                      <textarea
-                        className="admin-textarea"
-                        rows="3"
-                        value={settingsData.address}
+                    <div className="form-group">
+                      <label>Current Password *</label>
+                      <input
+                        type="password"
+                        placeholder="Enter current password"
+                        className="admin-input"
+                        value={adminSecurityData.currentPassword}
                         onChange={(e) =>
-                          setSettingsData({ ...settingsData, address: e.target.value })
+                          setAdminSecurityData({ ...adminSecurityData, currentPassword: e.target.value })
                         }
+                        required
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label>New Password *</label>
+                      <input
+                        type="password"
+                        placeholder="At least 6 characters"
+                        className="admin-input"
+                        value={adminSecurityData.newPassword}
+                        onChange={(e) =>
+                          setAdminSecurityData({ ...adminSecurityData, newPassword: e.target.value })
+                        }
+                        minLength={6}
+                        required
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label>Confirm New Password *</label>
+                      <input
+                        type="password"
+                        placeholder="Confirm new password"
+                        className="admin-input"
+                        value={adminSecurityData.confirmPassword}
+                        onChange={(e) =>
+                          setAdminSecurityData({ ...adminSecurityData, confirmPassword: e.target.value })
+                        }
+                        minLength={6}
+                        required
                       />
                     </div>
                   </div>
 
                   <div className="form-actions">
-                    <button type="submit" className="btn-primary" disabled style={{ cursor: "not-allowed" }}>
-                      Save Store Information (Coming soon)
+                    <button type="submit" className="btn-primary" disabled={savingPassword}>
+                      {savingPassword ? "Updating..." : "Update Admin Password"}
                     </button>
                   </div>
-                </fieldset>
-              </form>
-
-              {/* Part 2: Admin Security & Password */}
-              <div className="security-section">
-                <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "6px" }}>
-                  <h3 className="section-title" style={{ display: "inline-flex", alignItems: "center", gap: "8px", margin: 0 }}>
-                    <IconLock size={18} color="#C8963E" /> Admin Account Security
-                  </h3>
-                  <span style={{ fontSize: "11px", fontWeight: 600, background: "#FEF3C7", color: "#92400E", padding: "2px 8px", borderRadius: "12px" }}>
-                    Coming soon
-                  </span>
-                </div>
-                <p className="section-subtitle">
-                  Coming soon — admin password updates will be enabled once the backend password-change endpoint is added.
-                </p>
-                <form onSubmit={handleSaveAdminSecurity} className="admin-form" style={{ opacity: 0.65 }}>
-                  <fieldset disabled style={{ border: "none", padding: 0, margin: 0 }}>
-                    <div className="form-grid">
-                      <div className="form-group">
-                        <label>Admin Login Email</label>
-                        <input
-                          type="email"
-                          className="admin-input"
-                          value={adminSecurityData.email}
-                          onChange={(e) =>
-                            setAdminSecurityData({ ...adminSecurityData, email: e.target.value })
-                          }
-                          required
-                        />
-                      </div>
-
-                      <div className="form-group">
-                        <label>New Password</label>
-                        <input
-                          type="password"
-                          placeholder="Coming soon"
-                          className="admin-input"
-                          value={adminSecurityData.newPassword}
-                          onChange={(e) =>
-                            setAdminSecurityData({ ...adminSecurityData, newPassword: e.target.value })
-                          }
-                          required
-                        />
-                      </div>
-
-                      <div className="form-group">
-                        <label>Confirm New Password</label>
-                        <input
-                          type="password"
-                          placeholder="Coming soon"
-                          className="admin-input"
-                          value={adminSecurityData.confirmPassword}
-                          onChange={(e) =>
-                            setAdminSecurityData({ ...adminSecurityData, confirmPassword: e.target.value })
-                          }
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    <div className="form-actions">
-                      <button type="submit" className="btn-primary" disabled style={{ cursor: "not-allowed" }}>
-                        Update Admin Password (Coming soon)
-                      </button>
-                    </div>
-                  </fieldset>
                 </form>
               </div>
             </div>
@@ -2820,7 +3028,7 @@ export default function AdminDashboard({
                       </div>
                     </div>
 
-                    <div className="form-group full-width">
+                    <div className="form-group">
                       <label>Account Role Classification</label>
                       <select
                         className="luxury-select"
@@ -2830,6 +3038,24 @@ export default function AdminDashboard({
                         <option value="buyer">Wholesale Buyer / Retail Boutique</option>
                         <option value="admin">Store Administrator</option>
                       </select>
+                    </div>
+
+                    <div className="form-group">
+                      <label>Account Password *</label>
+                      <div className="input-with-icon">
+                        <span className="input-icon">
+                          <IconLock size={15} color="#888" />
+                        </span>
+                        <input
+                          type="password"
+                          className="luxury-input"
+                          value={newCustomerData.password}
+                          onChange={(e) => setNewCustomerData({ ...newCustomerData, password: e.target.value })}
+                          placeholder="Min 6 characters"
+                          minLength={6}
+                          required
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -2843,8 +3069,8 @@ export default function AdminDashboard({
                 >
                   Cancel
                 </button>
-                <button type="submit" className="btn-luxury-submit">
-                  + Register Buyer Account
+                <button type="submit" className="btn-luxury-submit" disabled={savingCustomer}>
+                  {savingCustomer ? "Registering..." : "+ Register Buyer Account"}
                 </button>
               </div>
             </form>

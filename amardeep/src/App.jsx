@@ -800,6 +800,24 @@ export default function App() {
     fetchProducts();
   }, [fetchProducts]);
 
+  // Load store profile / settings from backend API
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getSettings()
+      .then((settings) => {
+        if (!cancelled && settings) {
+          setShopInfo((prev) => ({ ...prev, ...settings }));
+        }
+      })
+      .catch(() => {
+        // Keep local / default shopInfo if offline
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Verify stored JWT session on initial load
   useEffect(() => {
     const token = getAuthToken();

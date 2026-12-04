@@ -144,4 +144,53 @@ router.get("/me", requireAuth, (req, res) => {
   });
 });
 
+// PATCH /api/auth/password (authenticated user / admin updates password & optional email)
+router.patch("/password", requireAuth, async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword, email } = req.body || {};
+
+    if (!currentPassword || typeof currentPassword !== "string") {
+      return next(new AppError("Current password is required.", 400));
+    }
+    if (!newPassword || typeof newPassword !== "string" || newPassword.length < 6) {
+      return next(new AppError("New password must be at least 6 characters long.", 400));
+    }
+
+    const user = await User.findById(req.user._id).select("+passwordHash");
+    if (!user) {
+      return next(new AppError("User account not found.", 404));
+    }
+
+    const isMatch = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!isMatch) {
+      return next(new AppError("Current password is incorrect.", 401));
+    }
+
+    if (email !== undefined && String(email).trim()) {
+      const cleanEmail = String(email).trim().toLowerCase();
+      if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
+        return next(new AppError("Please provide a valid email address.", 400));
+      }
+      if (cleanEmail !== user.email) {
+        const existing = await User.findOne({ email: cleanEmail, _id: { $ne: user._id } });
+        if (existing) {
+          return next(new AppError("This email is already in use by another account.", 409));
+        }
+        user.email = cleanEmail;
+      }
+    }
+
+    user.passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+    await user.save();
+
+    return res.status(200).json({
+      ok: true,
+      message: "Password updated successfully.",
+      user: user.toSafeObject(),
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 module.exports = router;
