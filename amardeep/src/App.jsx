@@ -773,7 +773,9 @@ export default function App() {
   const lastNonBagPathRef = useRef({ path: "/", view: "store" });
 
   // Menu Drawer State & Navigation
+  const [menuOpen, setMenuOpen] = useState(false);
   const lastNonMenuPathRef = useRef({ path: "/", view: "store" });
+  const scrollSpyLockUntilRef = useRef(0);
 
   // Authentication State
   const [currentUser, setCurrentUser] = useState(getStoredUser);
@@ -892,6 +894,7 @@ export default function App() {
   const goToStorefront = (replace = false) => {
     const effectiveUser = currentUser || getStoredUser();
     const targetPath = effectiveUser && effectiveUser.role !== "admin" ? "/account" : "/";
+    scrollSpyLockUntilRef.current = Date.now() + 900;
     navigate(targetPath, replace, { view: "store" });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -1036,6 +1039,46 @@ export default function App() {
       setAuthOpen(false);
       setOpen(false);
       setMenuOpen(true);
+    } else if (cleanPath === "/weaving-process" || cleanPath === "/process") {
+      setView("store");
+      setActiveCollectionId(null);
+      setSelectedProduct(null);
+      setAuthOpen(false);
+      setOpen(false);
+      setMenuOpen(false);
+      scrollSpyLockUntilRef.current = Date.now() + 1000;
+      setTimeout(() => {
+        const el = document.getElementById("process");
+        if (el) el.scrollIntoView({ behavior: "smooth" });
+      }, 100);
+    } else if (
+      cleanPath === "/reviews" ||
+      cleanPath === "/customer-reviews" ||
+      cleanPath === "/testimonials"
+    ) {
+      setView("store");
+      setActiveCollectionId(null);
+      setSelectedProduct(null);
+      setAuthOpen(false);
+      setOpen(false);
+      setMenuOpen(false);
+      scrollSpyLockUntilRef.current = Date.now() + 1000;
+      setTimeout(() => {
+        const el = document.getElementById("testimonials");
+        if (el) el.scrollIntoView({ behavior: "smooth" });
+      }, 100);
+    } else if (cleanPath === "/showroom" || cleanPath === "/surat-showroom") {
+      setView("store");
+      setActiveCollectionId(null);
+      setSelectedProduct(null);
+      setAuthOpen(false);
+      setOpen(false);
+      setMenuOpen(false);
+      scrollSpyLockUntilRef.current = Date.now() + 1000;
+      setTimeout(() => {
+        const el = document.getElementById("showroom");
+        if (el) el.scrollIntoView({ behavior: "smooth" });
+      }, 100);
     } else if (cleanPath === "/admin" || cleanPath.startsWith("/admin/")) {
       const effectiveUser = currentUser || getStoredUser();
       if (!effectiveUser || effectiveUser.role !== "admin") {
@@ -1156,6 +1199,86 @@ export default function App() {
     return () => window.removeEventListener("popstate", onPopState);
   }, [products, currentUser]);
 
+  // Scroll-Spy URL Sync: automatically update URL as user scrolls between sections on Storefront
+  useEffect(() => {
+    if (view !== "store" || open || menuOpen || authOpen) return;
+
+    const trackedSections = [
+      { id: "showroom", path: "/showroom" },
+      { id: "testimonials", path: "/reviews" },
+      { id: "process", path: "/weaving-process" },
+    ];
+
+    let rafId = null;
+
+    const syncUrlToScroll = () => {
+      rafId = null;
+      if (Date.now() < scrollSpyLockUntilRef.current) return;
+
+      const curPath = (window.location.pathname || "/").replace(/\/$/, "") || "/";
+      const homePath = currentUser && currentUser.role !== "admin" ? "/account" : "/";
+      const spyPaths = new Set([
+        "/",
+        "/account",
+        "/weaving-process",
+        "/process",
+        "/reviews",
+        "/customer-reviews",
+        "/testimonials",
+        "/showroom",
+        "/surat-showroom",
+      ]);
+      if (!spyPaths.has(curPath)) return;
+
+      const viewportTrigger = window.innerHeight * 0.42;
+      const atBottom =
+        window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 40;
+
+      let matchedPath = homePath;
+
+      if (atBottom) {
+        const showroomEl = document.getElementById("showroom");
+        if (showroomEl) {
+          const rect = showroomEl.getBoundingClientRect();
+          if (rect.top < window.innerHeight) {
+            matchedPath = "/showroom";
+          }
+        }
+      } else {
+        for (const sec of trackedSections) {
+          const el = document.getElementById(sec.id);
+          if (!el) continue;
+          const rect = el.getBoundingClientRect();
+          if (rect.top <= viewportTrigger && rect.bottom > 100) {
+            matchedPath = sec.path;
+            break;
+          }
+        }
+      }
+
+      if (curPath !== matchedPath) {
+        try {
+          window.history.replaceState(
+            { path: matchedPath, view: "store" },
+            "",
+            matchedPath
+          );
+        } catch { }
+      }
+    };
+
+    const onScroll = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(syncUrlToScroll);
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [view, open, menuOpen, authOpen, currentUser]);
+
   const openProductPage = (product) => {
     setSelectedProduct(product);
     setSelectedProductId(product?._id || product?.id || product?.code || null);
@@ -1195,7 +1318,6 @@ export default function App() {
       return [];
     }
   });
-  const [menuOpen, setMenuOpen] = useState(false);
   const [drawerCollectionOpen, setDrawerCollectionOpen] = useState(false);
   const [drawerFabricsOpen, setDrawerFabricsOpen] = useState(false);
   const [drawerStylesOpen, setDrawerStylesOpen] = useState(false);
@@ -3232,9 +3354,8 @@ export default function App() {
                 type="button"
                 className="menu-category-link"
                 onClick={() => {
-                  closeMenuDrawer();
-                  const el = document.getElementById("process");
-                  if (el) el.scrollIntoView({ behavior: "smooth" });
+                  setMenuOpen(false);
+                  navigate("/weaving-process");
                 }}
               >
                 <span>Our Weaving Process</span>
@@ -3244,9 +3365,8 @@ export default function App() {
                 type="button"
                 className="menu-category-link"
                 onClick={() => {
-                  closeMenuDrawer();
-                  const el = document.getElementById("testimonials");
-                  if (el) el.scrollIntoView({ behavior: "smooth" });
+                  setMenuOpen(false);
+                  navigate("/reviews");
                 }}
               >
                 <span>Customer Reviews</span>
@@ -3256,9 +3376,8 @@ export default function App() {
                 type="button"
                 className="menu-category-link"
                 onClick={() => {
-                  closeMenuDrawer();
-                  const el = document.getElementById("showroom");
-                  if (el) el.scrollIntoView({ behavior: "smooth" });
+                  setMenuOpen(false);
+                  navigate("/showroom");
                 }}
               >
                 <span>Surat Showroom</span>
@@ -4544,9 +4663,39 @@ export default function App() {
           <div className="footer-col">
             <h4 className="footer-col-title">Company &amp; Atelier</h4>
             <ul className="footer-links-list">
-              <li><a href="#process">Our Surat Mill Weaving</a></li>
-              <li><a href="#testimonials">Customer Reviews</a></li>
-              <li><a href="#showroom">Surat Showroom Location</a></li>
+              <li>
+                <a
+                  href="/weaving-process"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate("/weaving-process");
+                  }}
+                >
+                  Our Surat Mill Weaving
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/reviews"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate("/reviews");
+                  }}
+                >
+                  Customer Reviews
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/showroom"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate("/showroom");
+                  }}
+                >
+                  Surat Showroom Location
+                </a>
+              </li>
               <li><button type="button" onClick={handleOpenBuyer}>Wholesale Buyer Portal</button></li>
             </ul>
           </div>
