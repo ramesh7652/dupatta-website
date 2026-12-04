@@ -212,4 +212,30 @@ router.patch("/:id/status", requireAuth, requireAdmin, async (req, res, next) =>
   }
 });
 
+// DELETE /api/orders/:id (admin only)
+router.delete("/:id", requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    let order = null;
+    if (mongoose.Types.ObjectId.isValid(req.params.id)) {
+      order = await Order.findById(req.params.id);
+    }
+    if (!order) {
+      order = await Order.findOne({ orderNumber: String(req.params.id).trim() });
+    }
+    if (!order) {
+      return next(new AppError("Order not found.", 404));
+    }
+
+    await order.deleteOne();
+    return res.status(200).json({
+      ok: true,
+      message: "Order deleted successfully.",
+      id: order._id,
+      orderNumber: order.orderNumber,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 module.exports = router;

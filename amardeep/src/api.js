@@ -262,6 +262,8 @@ export const api = {
   login: (payload) =>
     apiRequest("/api/auth/login", { method: "POST", body: payload, auth: false }),
   me: () => apiRequest("/api/auth/me"),
+  changePassword: (payload) =>
+    apiRequest("/api/auth/password", { method: "PATCH", body: payload }),
 
   // Products
   getProducts: async (params = {}) => {
@@ -311,6 +313,31 @@ export const api = {
       body: payload,
     });
     return normalizeOrder(data.order);
+  },
+  deleteOrder: (id) =>
+    apiRequest(`/api/orders/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  // Users / Customers (Admin)
+  getUsers: async (search = "") => {
+    const suffix = search && search.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
+    const data = await apiRequest(`/api/users${suffix}`);
+    return (data.users || []).map(sanitizeUser);
+  },
+  createUser: async (payload) => {
+    const data = await apiRequest("/api/users", { method: "POST", body: payload });
+    return sanitizeUser(data.user);
+  },
+  deleteUser: (id) =>
+    apiRequest(`/api/users/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  // Store Settings
+  getSettings: async () => {
+    const data = await apiRequest("/api/settings", { auth: false });
+    return data.settings || null;
+  },
+  updateSettings: async (payload) => {
+    const data = await apiRequest("/api/settings", { method: "PUT", body: payload });
+    return data.settings || null;
   },
 };
 
