@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const { requireAuth, requireAdmin } = require("../middleware/auth");
 const { AppError } = require("../middleware/errorHandler");
+const { getCache, setCache, invalidateCache } = require("../utils/cache");
 
 const router = express.Router();
 
@@ -78,18 +79,28 @@ function buildProductPayload(body = {}, isCreate = false) {
   return payload;
 }
 
-async function findProductByIdOrCode(idParam) {
+async function findProductByIdOrCode(idParam, lean = false) {
   if (mongoose.Types.ObjectId.isValid(idParam)) {
-    const byId = await Product.findById(idParam);
+    const q = Product.findById(idParam);
+    const byId = lean ? await q.lean() : await q;
     if (byId) return byId;
   }
-  return Product.findOne({ code: String(idParam).trim().toUpperCase() });
+  const q2 = Product.findOne({ code: String(idParam).trim().toUpperCase() });
+  return lean ? q2.lean() : q2;
 }
 
 // GET /api/products (public)
 router.get("/", async (req, res, next) => {
   try {
     const { category, search, inStock, status } = req.query;
+    const cacheKey = `products:list:${category || ""}:${search || ""}:${inStock || ""}:${status || ""}`;
+    const cached = getCache(cacheKey);
+    if (cached) {
+      res.set("Cache-Control", "public, max-age=0, must-revalidate");
+      res.set("X-Cache", "HIT");
+      return res.status(200).json(cached);
+    }
+
     const filter = {};
 
     if (category && category !== "All") {
@@ -114,12 +125,16 @@ router.get("/", async (req, res, next) => {
       ];
     }
 
-    const products = await Product.find(filter).sort({ createdAt: -1 });
-    res.status(200).json({
+    const products = await Product.find(filter).sort({ createdAt: -1 }).lean();
+    const payload = {
       ok: true,
       count: products.length,
       products,
-    });
+    };
+    setCache(cacheKey, payload, 300_000);
+    res.set("Cache-Control", "public, max-age=0, must-revalidate");
+    res.set("X-Cache", "MISS");
+    return res.status(200).json(payload);
   } catch (err) {
     next(err);
   }
@@ -128,14 +143,26 @@ router.get("/", async (req, res, next) => {
 // GET /api/products/:id (public)
 router.get("/:id", async (req, res, next) => {
   try {
-    const product = await findProductByIdOrCode(req.params.id);
+    const cacheKey = `products:one:${String(req.params.id).trim()}`;
+    const cached = getCache(cacheKey);
+    if (cached) {
+      res.set("Cache-Control", "public, max-age=0, must-revalidate");
+      res.set("X-Cache", "HIT");
+      return res.status(200).json(cached);
+    }
+
+    const product = await findProductByIdOrCode(req.params.id, true);
     if (!product) {
       return next(new AppError("Product not found.", 404));
     }
-    return res.status(200).json({
+    const payload = {
       ok: true,
       product,
-    });
+    };
+    setCache(cacheKey, payload, 300_000);
+    res.set("Cache-Control", "public, max-age=0, must-revalidate");
+    res.set("X-Cache", "MISS");
+    return res.status(200).json(payload);
   } catch (err) {
     return next(err);
   }
@@ -146,6 +173,7 @@ router.post("/", requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const payload = buildProductPayload(req.body, true);
     const product = await Product.create(payload);
+    invalidateCache("products:");
     return res.status(201).json({
       ok: true,
       product,
@@ -170,6 +198,7 @@ router.put("/:id", requireAuth, requireAdmin, async (req, res, next) => {
 
     Object.assign(product, updates);
     await product.save();
+    invalidateCache("products:");
 
     return res.status(200).json({
       ok: true,
@@ -189,6 +218,7 @@ router.delete("/:id", requireAuth, requireAdmin, async (req, res, next) => {
     }
 
     await product.deleteOne();
+    invalidateCache("products:");
     return res.status(200).json({
       ok: true,
       message: "Product deleted successfully.",

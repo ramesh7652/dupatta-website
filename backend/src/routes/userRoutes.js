@@ -31,11 +31,24 @@ router.get("/", requireAuth, requireAdmin, async (req, res, next) => {
       ];
     }
 
-    const users = await User.find(filter).sort({ createdAt: -1 });
+    const users = await User.find(filter)
+      .select("-passwordHash")
+      .sort({ createdAt: -1 })
+      .lean();
     return res.status(200).json({
       ok: true,
       count: users.length,
-      users: users.map((u) => u.toSafeObject()),
+      users: users.map((u) => ({
+        id: u._id,
+        _id: u._id,
+        name: u.name,
+        email: u.email || "",
+        phone: u.phone || "",
+        businessName: u.businessName,
+        role: u.role,
+        createdAt: u.createdAt,
+        updatedAt: u.updatedAt,
+      })),
     });
   } catch (err) {
     return next(err);

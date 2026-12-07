@@ -144,4 +144,8 @@ productSchema.pre("save", function syncStockFields(next) {
   next();
 });
 
+productSchema.index({ createdAt: -1 });
+productSchema.index({ category: 1, createdAt: -1 });
+productSchema.index({ status: 1, inStock: 1 });
+
 module.exports = mongoose.model("Product", productSchema);

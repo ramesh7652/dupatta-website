@@ -121,7 +121,8 @@ router.get("/my", requireAuth, async (req, res, next) => {
   try {
     const orders = await Order.find({ user: req.user._id })
       .populate("items.product", "name code price image category")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
     return res.status(200).json({
       ok: true,
@@ -152,7 +153,8 @@ router.get("/", requireAuth, requireAdmin, async (req, res, next) => {
     const orders = await Order.find(filter)
       .populate("user", "name email phone businessName role")
       .populate("items.product", "name code price image category")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
     return res.status(200).json({
       ok: true,
